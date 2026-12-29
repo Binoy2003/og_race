@@ -33,6 +33,7 @@ export class CameraController {
     // Speed FOV
     this.targetFOV = CONFIG.CAMERA.BASE_FOV;
     this.currentVehicleType = 'truck';
+    this.turn = 0; // road curvature under the player
   }
 
   setVehicleType(type) {
@@ -142,10 +143,11 @@ export class CameraController {
     );
 
     this.camera.lookAt(
-      this.currentLook.x + rumbleX * 0.5,
+      this.currentLook.x + rumbleX * 0.5 + this.turn * 210,
       this.currentLook.y + rumbleY * 0.5,
       this.currentLook.z
     );
+    this.camera.rotateZ(-this.turn * Math.min(1, speedKmh / 110) * 4.2); // lean into the corner
   }
 
   // Showcase orbit camera during Main Menu (dynamically framed for Truck, Rickshaw & CNG)

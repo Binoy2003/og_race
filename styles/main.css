@@ -604,10 +604,43 @@ canvas {
   box-shadow: 0 0 25px rgba(245, 158, 11, 0.9) !important;
 }
 
+/* Corner ahead plate */
+#turn-sign {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 92px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 16px 7px 10px;
+  border-radius: 12px;
+  background: #ffc61a;
+  color: #15130a;
+  border: 3px solid #15130a;
+  white-space: nowrap;
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', sans-serif;
+  opacity: 0;
+  transform: translate(-50%, -14px) scale(0.92);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+#turn-sign.active { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#turn-sign .turn-arrow.right { transform: scaleX(-1); }
+#turn-sign .turn-title { font-size: 12px; font-weight: 700; line-height: 1.3; }
+#turn-sign .turn-text { font-size: 19px; font-weight: 800; line-height: 1.2; }
+@media (max-width: 600px) and (orientation: portrait) {
+  #turn-sign { top: calc(env(safe-area-inset-top, 0px) + 112px); }
+}
+@media (max-height: 500px) { /* landscape phones: compact, tucked beside the score */
+  #turn-sign { top: calc(env(safe-area-inset-top, 0px) + 12px); left: calc(env(safe-area-inset-left, 0px) + 116px); padding: 4px 12px 4px 6px; transform: translateY(-14px); }
+  #turn-sign.active { transform: none; }
+  #turn-sign .turn-title { display: none; }
+}
+
 /* Near-Miss Alert Banner */
 #near-miss-banner {
   position: absolute;
-  top: 15%;
+  top: 23%;
   left: 50%;
   transform: translateX(-50%) scale(0.8);
   background: linear-gradient(135deg, rgba(239, 68, 68, 0.92), rgba(245, 158, 11, 0.92));

@@ -12,19 +12,19 @@ export const TIERS = {
     name: 'low', maxPixels: 0.62e6, samples: 0, shadowSize: 1024, propShadows: false,
     reflection: 0.25, reflectScenery: false, reflectEvery: 2,
     bloomLevels: 4, rayScale: 0.25, raySamples: 12,
-    grass: 40, scatter: 0.6, rain: 250, clearcoat: false, texSize: 256, anisotropy: 2, traffic: 20
+    grass: 40, scatter: 0.6, clearcoat: false, texSize: 256, anisotropy: 2, traffic: 20
   },
   medium: {
     name: 'medium', maxPixels: 1.25e6, samples: 4, shadowSize: 1024, propShadows: false,
-    reflection: 0.35, reflectScenery: true, reflectEvery: 1,
+    reflection: 0.3, reflectScenery: true, reflectEvery: 2,
     bloomLevels: 5, rayScale: 0.25, raySamples: 18,
-    grass: 130, scatter: 0.85, rain: 500, clearcoat: false, texSize: 512, anisotropy: 4, traffic: 26
+    grass: 130, scatter: 0.85, clearcoat: false, texSize: 512, anisotropy: 4, traffic: 26
   },
   high: {
     name: 'high', maxPixels: 2.8e6, samples: 4, shadowSize: 2048, propShadows: true,
     reflection: 0.5, reflectScenery: true, reflectEvery: 1,
     bloomLevels: 6, rayScale: 0.5, raySamples: 30,
-    grass: 320, scatter: 1, rain: 1100, clearcoat: true, texSize: 1024, anisotropy: 8, traffic: 32
+    grass: 320, scatter: 1, clearcoat: true, texSize: 1024, anisotropy: 8, traffic: 32
   }
 };
 

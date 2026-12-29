@@ -84,9 +84,9 @@ function texturedMaterial(m, usage) {
   if (mat.isMeshPhysicalMaterial) { mat.transmission = 0; }
   if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
   // Painted boards and signs stay readable against the light, and after dark
-  if (usage === 'prop' && mat.isMeshStandardMaterial && mat.map && !mat.emissiveMap && mat.metalness < 0.5) {
+  if (usage && mat.isMeshStandardMaterial && mat.map && !mat.emissiveMap && !mat.userData.unlit && mat.metalness < 0.5) {
     mat.emissiveMap = mat.map; mat.emissive.setRGB(1, 1, 1);
-    registerNightMaterial(mat, 0.14, 0.4);
+    registerNightMaterial(mat, usage === 'prop' ? 0.14 : 0.05, 0.4);
   }
   mat.vertexColors = false;
   mat.flatShading = false;

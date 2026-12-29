@@ -494,6 +494,25 @@ export class UIManager {
     }
   }
 
+  // "Corner ahead" plate, shown on the approach to a police checkpost
+  showCorner(corner) {
+    if (!this.turnSign) {
+      this.turnSign = document.getElementById('turn-sign');
+      if (!this.turnSign) return;
+      this.turnArrow = this.turnSign.querySelector('.turn-arrow');
+      this.turnText = this.turnSign.querySelector('.turn-text');
+    }
+    const show = !!corner && corner.metres < 240 && corner.metres > -70;
+    const label = !show ? '' : corner.metres > 8 ? `${Math.round(corner.metres / 10) * 10} মি.` : corner.right ? 'ডানে মোড়' : 'বাঁয়ে মোড়';
+    const key = show ? label + corner.right : '';
+    if (key === this._cornerKey) return;
+    this._cornerKey = key;
+    this.turnSign.classList.toggle('active', show);
+    if (!show) return;
+    this.turnArrow.classList.toggle('right', corner.right);
+    this.turnText.textContent = label.replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
+  }
+
   showNearMiss(bonus, combo) {
     if (!this.nearMissBanner) return;
 

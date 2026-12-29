@@ -7,11 +7,13 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { BangladeshProps } from './BangladeshProps.js';
+import { createUdyan, createTurnPost } from './Roadside.js';
 import { RoadPlanner, ZONES, LANDMARKS, mulberry } from './RoadPlanner.js';
 import { buildKinds, InstanceField } from './SceneryKinds.js';
 import { createRoadMaterial, createTerrainMaterial, createWaterMaterial } from '../render/GroundMaterials.js';
 import { collapse } from '../render/bake.js';
 import { REFLECT_LAYER } from '../render/Reflection.js';
+import { curve, turns, FAR_TURN } from '../render/worldShader.js';
 
 const LEN = CONFIG.ROAD_SEGMENT_LENGTH;
 const HALF = CONFIG.ROAD_WIDTH * 0.5;
@@ -93,7 +95,9 @@ export class RoadManager {
     const defs = {
       uiu: (g, p) => g.add(p.createUIUCampus(-1)),
       temple: (g, p) => at(g, p.createPuthiaTemple(-1), -21, -4),
-      stage: (g, p) => g.add(p.createUddanOpenStageWithTong(1)),
+      stage: (g, p) => createUdyan(g, p),
+      turnR: (g, p) => createTurnPost(g, p, 1),
+      turnL: (g, p) => createTurnPost(g, p, -1),
       cafeR: eatery('createHighwayCafe', 1),
       cafeL: eatery('createHighwayCafe', -1),
       barR: eatery('createHighwayBar', 1),
@@ -325,6 +329,10 @@ export class RoadManager {
       default: // river banks
         [-1, 1].forEach((d) => { scatter(1, 'palmA', 11, 26); f.put('palmB', d * 12.5, -0.2, z0 + d * 28.6, d); f.put('bush', d * 9.5, 0, z0 - d * 28.6, d, 0.8); });
     }
+    if (plan.landmarks.includes('stage')) { // the park's big shade trees
+      [[21, 25, 1.05], [22, -25, 1.15], [47, 24, 1.3], [50, -6, 1.35], [46, -26, 1.2]].forEach(([x, z, s], i) => f.put(i % 2 ? 'treeB' : 'treeA', x, 0, z0 + z, i * 1.9, s, [0.95, 1, 0.9]));
+      [[15.5, 21], [15.2, -19], [31, 27], [36, -28], [16, 9]].forEach(([x, z], i) => f.put('bush', x, 0, z0 + z, i, 0.8));
+    }
     f.end();
   }
 
@@ -363,27 +371,39 @@ export class RoadManager {
   }
 
   detail(l, ahead) {
-    const near = ahead < 110, mirror = this.tier.reflectScenery && ahead < 190;
+    const near = ahead < 110, mirror = this.tier.reflectScenery && ahead < (this.tier.name === 'high' ? 190 : 90);
     if (l.near === near && l.mirror === mirror) return;
     l.near = near; l.mirror = mirror;
     l.group.userData.fine.forEach((o) => { o.visible = near; });
     l.group.userData.solid.forEach((o) => { if (mirror) o.layers.enable(REFLECT_LAYER); else o.layers.disable(REFLECT_LAYER); });
   }
 
-  // Bend amount ahead of the player
-  bend(playerZ, out) {
-    const d = -playerZ, plan = this.planner.get(Math.floor(d / LEN + 0.5));
-    this._bends = lerp(this._bends ?? 1, plan ? ZONES[plan.zone].bends : 1, 0.01);
-    const k = smooth(d, 60, 320), s = this.phase;
-    out.x = k * this._bends * (0.00080 * Math.sin(d / 290 + s) + 0.00030 * Math.sin(d / 121 + s * 2.3));
-    out.y = k * (0.00011 * Math.sin(d / 210 + s * 1.7) + 0.00006 * Math.sin(d / 97 + s));
-    return out;
+  // Feed the corners ahead to the shader; returns how hard the road turns right here
+  bend(playerZ, cameraX, cameraZ, moving) {
+    const d = -playerZ, list = this.planner.turns, s = this.phase;
+    while (list.length && list[0].d1 < d) this.turned += list[0].k * (list[0].d1 - list.shift().d0);
+    for (let i = 0; i < 2; i++) {
+      const t = moving && list[i];
+      Object.assign(turns[i], t ? { x: Math.max(0, t.d0 - d), y: Math.max(0, t.d1 - d), z: t.k } : FAR_TURN);
+    }
+    curve.x = cameraX;
+    curve.y = moving ? smooth(d, 60, 320) * (0.00009 * Math.sin(d / 210 + s * 1.7) + 0.00005 * Math.sin(d / 97 + s)) : 0;
+    curve.z = playerZ - cameraZ;
+    const now = moving && list[0] && d > list[0].d0 ? list[0] : null;
+    this.heading = this.turned + (now ? now.k * (d - now.d0) : 0);
+    return now ? now.k : 0;
+  }
+
+  // Next police corner ahead, for the HUD warning
+  nextCorner(playerZ) {
+    const t = this.planner.turns.find((q) => q.sharp && q.d1 > -playerZ);
+    return t ? { right: t.k > 0, metres: t.d0 + playerZ } : null;
   }
 
   reset(seed = Math.floor(Math.random() * 1e9)) {
     this.planner.reset(seed);
     this.phase = (seed % 628) / 100;
-    this._bends = 1;
+    this.turned = 0; this.heading = 0;
     Object.values(this.landmarks).forEach((l) => { l.group.visible = false; l.chunk = null; });
     this.head = -2;
     while (this.head < this.slots - 2) this.build(++this.head);

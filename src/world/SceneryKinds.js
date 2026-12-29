@@ -540,7 +540,7 @@ export function buildKinds({ props, tier, vehicleProtos }) {
     pole: { parts: parts(pole), max: 1, reflect: true, noScatter: true }
   };
   Object.entries(vehicleProtos).forEach(([name, group]) => {
-    kinds[name] = { parts: parts(group, [], 0.06), max: 5, reflect: true, shadow: true };
+    kinds[name] = { parts: parts(group), max: 5, reflect: true, shadow: true };
   });
 
   const onNight = () => {

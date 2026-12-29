@@ -63,7 +63,7 @@ uniform float uBloom; uniform float uRays; uniform vec3 uSunColor; uniform vec3 
 uniform vec3 uCamRight; uniform vec3 uCamUp; uniform vec3 uCamFwd; uniform float uCamY; uniform vec2 uNF;
 uniform float uHaze; uniform vec3 uMistColor; uniform float uMist;
 uniform float uExposure; uniform vec3 uTint; uniform vec3 uShadowTint; uniform float uSat; uniform float uContrast;
-uniform float uBoost; uniform float uTime; uniform float uFlash;
+uniform float uBoost; uniform float uTime;
 
 vec3 aces(vec3 v){
   v = mat3(0.59719,0.07600,0.02840, 0.35458,0.90834,0.13383, 0.04823,0.01566,0.83777) * v;
@@ -107,10 +107,9 @@ void main(){
   c = mix(vec3(l), c, uSat);
   c *= mix(uShadowTint, uTint, smoothstep(0.0, 0.75, l));
   c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
-  c *= 1.0 - smoothstep(0.12, 0.72, r2) * 0.42;
-  c += uFlash;
+  c *= 1.0 - smoothstep(0.16, 0.8, r2) * 0.2;
   float g = fract(sin(dot(vUv + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  gl_FragColor = vec4(c + g * 0.018, 1.0);
+  gl_FragColor = vec4(c + g * 0.008, 1.0);
 }`;
 
 export class PostFX {
@@ -136,7 +135,7 @@ export class PostFX {
       uCamRight: u(new THREE.Vector3()), uCamUp: u(new THREE.Vector3()), uCamFwd: u(new THREE.Vector3()),
       uCamY: u(4), uNF: u(new THREE.Vector2(0.1, 900)), uHaze: u(0.3), uMistColor: u(new THREE.Color()), uMist: u(0.2),
       uExposure: u(1), uTint: u(new THREE.Color(1, 1, 1)), uShadowTint: u(new THREE.Color(1, 1, 1)),
-      uSat: u(1.1), uContrast: u(0.3), uBoost: u(0), uTime: u(0), uFlash: u(0)
+      uSat: u(1.1), uContrast: u(0.3), uBoost: u(0), uTime: u(0)
     });
     this.raysOn = true;
     this._p = new THREE.Vector3();

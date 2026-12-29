@@ -1,7 +1,7 @@
 // ==========================================
 // OG_RACE - ENDLESS ROUTE PLANNER
 // Decides what every 60 m of highway looks like: district, landmarks, terrain
-// and road condition. Seeded per run and never loops.
+// road condition and corners. Seeded per run and never loops.
 // ==========================================
 
 export function mulberry(seed) {
@@ -17,19 +17,19 @@ export function mulberry(seed) {
 
 // hill: rolling height, base: field level, bio: [paddy, mustard, town, lamps], road: [wear, concrete]
 export const ZONES = {
-  gram:     { hill: 0.05, base: -0.55, bio: [1, 0, 0, 0],    road: [0.55, 0],   bends: 1.0 },
-  shorisha: { hill: 0.08, base: -0.50, bio: [0.2, 1, 0, 0],  road: [0.70, 0],   bends: 1.1 },
-  bazar:    { hill: 0,    base: -0.05, bio: [0, 0, 1, 1],    road: [0.85, 0.1], bends: 0.6 },
-  shohor:   { hill: 0,    base: -0.05, bio: [0, 0, 1, 1],    road: [0.35, 0.75], bends: 0.5 },
-  haor:     { hill: 0.02, base: -2.3,  bio: [0, 0, 0, 0],    road: [0.45, 0.3], bends: 0.9 },
-  chabagan: { hill: 1.0,  base: 0.2,   bio: [0, 0, 0, 0],    road: [0.60, 0],   bends: 1.5 }
+  gram:     { hill: 0.05, base: -0.55, bio: [1, 0, 0, 0],    road: [0.55, 0] },
+  shorisha: { hill: 0.08, base: -0.50, bio: [0.2, 1, 0, 0],  road: [0.70, 0] },
+  bazar:    { hill: 0,    base: -0.05, bio: [0, 0, 1, 1],    road: [0.85, 0.1] },
+  shohor:   { hill: 0,    base: -0.05, bio: [0, 0, 1, 1],    road: [0.35, 0.75] },
+  haor:     { hill: 0.02, base: -2.3,  bio: [0, 0, 0, 0],    road: [0.45, 0.3] },
+  chabagan: { hill: 1.0,  base: 0.2,   bio: [0, 0, 0, 0],    road: [0.60, 0] }
 };
 
 // side: -1 left, 1 right, 0 both. z: [from, to] in chunk space that scenery must avoid, x: depth
 export const LANDMARKS = {
   uiu:      { side: -1, z: [-58, 58], x: 110, gap: 40, zones: ['shohor', 'bazar'], big: 1 },
   temple:   { side: -1, z: [-30, 28], x: 66, gap: 45, zones: ['gram', 'shorisha', 'haor'], big: 1 },
-  stage:    { side: 1, z: [-30, 26], x: 52, gap: 34, zones: ['bazar', 'chabagan', 'shorisha'], big: 1 },
+  stage:    { side: 1, z: [-30, 30], x: 58, gap: 26, zones: ['bazar', 'chabagan', 'shorisha', 'gram', 'shohor'], big: 1 },
   cafeR:    { side: 1, z: [0, 25], x: 22, gap: 16, zones: ['bazar', 'shohor', 'chabagan'] },
   cafeL:    { side: -1, z: [0, 25], x: 22, gap: 16, zones: ['bazar', 'shohor', 'shorisha'] },
   barR:     { side: 1, z: [0, 25], x: 22, gap: 22, zones: ['shohor', 'bazar'] },
@@ -39,6 +39,9 @@ export const LANDMARKS = {
   pond:     { side: -1, z: [-9, 19], x: 30, gap: 8, zones: ['gram', 'shorisha', 'chabagan'] },
   cowsR:    { side: 1, z: [2, 24], x: 16, gap: 5, zones: ['gram', 'shorisha', 'haor', 'chabagan'] },
   cowsL:    { side: -1, z: [2, 24], x: 16, gap: 5, zones: ['gram', 'shorisha', 'haor'] },
+  // Sharp corners: police post on the outside, clear sight line on the inside
+  turnR:    { side: 1, z: [-90, 30], x: 24, inner: 22, gap: 0, zones: [] },
+  turnL:    { side: -1, z: [-90, 30], x: 24, inner: 22, gap: 0, zones: [] },
   gate:     { side: 1, z: [-24, 6], x: 16, gap: 0, zones: [] },
   bridge:   { side: 0, z: [-30, 30], x: 90, gap: 0, zones: [] }
 };
@@ -56,8 +59,12 @@ export class RoadPlanner {
     this.zone = null;
     this.recent = [];
     this.left = 0;
-    this.bridgeIn = 6 + Math.floor(this.rng() * 3);
-    this.bigIn = 4;
+    this.bridgeIn = 11 + Math.floor(this.rng() * 3);
+    this.bigIn = 6;
+    this.turnIn = 3;
+    this.turns = [];   // { d0, d1, k, sharp } in metres travelled
+    this.turnEnd = 90; // where the last corner straightens out
+    this.heading = 0;
     this.next = -2;
   }
 
@@ -104,7 +111,15 @@ export class RoadPlanner {
     if (n === 1) { add('uiu'); this.reserveBack(n, 'uiu'); add('cafeR'); return; }
     if (n < 1) { if (n === 0) add('chawniR'); return; }
 
-    this.bridgeIn--; this.bigIn--;
+    this.bridgeIn--; this.bigIn--; this.turnIn--;
+    if (this.turnIn <= 0 && this.bridgeIn > 2 && !p.blocks.length && n * 60 - 20 - this.turnEnd > 150) {
+      const k = this.addTurn(n * 60 - 20, 104 + r() * 6, 1.0 + r() * 0.42, true);
+      add(k > 0 ? 'turnL' : 'turnR'); // the outside of the corner
+      this.turnIn = 8 + Math.floor(r() * 4);
+      return;
+    }
+    // Long gentle sweepers in between
+    if (this.turnIn > 5 && this.bridgeIn > 4 && n * 60 - this.turnEnd > 170) this.addTurn(n * 60, 130 + r() * 30, 0.2 + r() * 0.25, false);
     if (this.bridgeIn === 1 && !p.blocks.length) { add('gate'); return; }
     if (this.bridgeIn <= 0) {
       const ready = prev && prev.landmarks.includes('gate') && !p.blocks.length;
@@ -121,7 +136,7 @@ export class RoadPlanner {
       return L.zones.includes(this.zone) && n - (this.last[name] ?? -999) >= L.gap * gapScale && !p.blocks.some((b) => b.side === L.side && b.z0 < L.z[1] && b.z1 > L.z[0]);
     };
     if (this.bigIn <= 0 && this.bridgeIn > 3) {
-      const opts = BIG.filter((b) => free(b) && !(prev && prev.landmarks.length && LANDMARKS[b].z[0] < -30));
+      const opts = this.last.stage === undefined && !p.blocks.length ? ['stage'] : BIG.filter((b) => free(b) && !(prev && prev.blocks.length && LANDMARKS[b].z[0] < -30));
       if (opts.length) {
         const b = opts[Math.floor(r() * opts.length)];
         add(b);
@@ -137,7 +152,17 @@ export class RoadPlanner {
       opts.sort((a, b) => (this.last[a] ?? -99) - (this.last[b] ?? -99));
       add(opts[Math.floor(r() * r() * opts.length)]);
     }
-    if (z.bio[2] && r() < 0.3) p.zebra = 1;
+    if (z.bio[2] && r() < 0.3 && !p.blocks.some((b) => b.inner)) p.zebra = 1;
+  }
+
+  // Corners keep the overall heading within a quarter turn, so the sun stays in play
+  addTurn(d0, length, angle, sharp) {
+    const right = Math.abs(this.heading) > 0.5 ? this.heading < 0 : this.rng() < 0.5;
+    const k = ((right ? 1 : -1) * angle) / length;
+    this.heading += k * length;
+    this.turnEnd = d0 + length;
+    this.turns.push({ d0, d1: d0 + length, k, sharp });
+    return k;
   }
 
   block(p, name, shift) {
@@ -146,6 +171,10 @@ export class RoadPlanner {
       p.blocks.push({ side, z0: L.z[0] + shift, z1: L.z[1] + shift, x: L.x });
       if (name !== 'bridge') p.flat[side] = Math.max(p.flat[side], L.x); // level ground this far out
     });
+    if (L.inner) {
+      p.blocks.push({ side: -L.side, z0: L.z[0] + shift, z1: L.z[1] + shift, x: L.inner, inner: true });
+      p.flat[-L.side] = Math.max(p.flat[-L.side], L.inner);
+    }
   }
 
   // The chunk before was planned already but is not drawn yet

@@ -9,6 +9,7 @@ import { collapse, setLayer } from '../render/bake.js';
 import { REFLECT_LAYER } from '../render/Reflection.js';
 import { DeshiCNG } from './DeshiCNG.js';
 import { DeshiRickshaw } from './DeshiRickshaw.js';
+import { DeshiTruck } from './DeshiTruck.js';
 
 // Baked models are shared: three colour variants per type, cloned into the pool
 const baked = new Map();
@@ -34,13 +35,13 @@ export class TrafficVehicle {
     this.collisionSize = new THREE.Vector3(1.8, 1.4, 4.5);
     this._boxCenter = new THREE.Vector3();
 
-    const single = type === 'cng' || type === 'rickshaw';
+    const single = type === 'cng' || type === 'rickshaw', detailed = single || type === 'cow_truck';
     made[type] = (made[type] ?? -1) + 1;
     const key = type + (single ? 0 : made[type] % VARIANTS);
     if (!baked.has(key)) {
       this.buildModel();
       if (this.cowMats) this.cowMats.forEach((m) => { m.userData.organic = true; });
-      collapse(this.group, { usage: 'vehicleTraffic', cluster: 0.045, oneSide: THREE.DoubleSide, bevel: !single });
+      collapse(this.group, { usage: 'vehicleTraffic', cluster: detailed ? 0 : 0.045, oneSide: THREE.DoubleSide, bevel: !detailed });
       setLayer(this.group, REFLECT_LAYER);
       baked.set(key, { parts: [...this.group.children], size: this.collisionSize.clone() });
     } else {
@@ -54,16 +55,15 @@ export class TrafficVehicle {
   buildModel() {
     switch (this.type) {
       case 'cng':
-      case 'rickshaw': {
-        const model = this.type === 'cng' ? new DeshiCNG() : new DeshiRickshaw();
+      case 'rickshaw':
+      case 'cow_truck': {
+        const model = this.type === 'cng' ? new DeshiCNG({ lite: true }) : this.type === 'rickshaw' ? new DeshiRickshaw({ lite: true })
+          : new DeshiTruck({ lite: true, colour: made[this.type] % VARIANTS });
         model.exhaustFires.forEach((f) => { f.visible = false; });
         this.collisionSize.copy(model.collisionSize);
         this.group.add(model.group);
         break;
       }
-      case 'cow_truck':
-        this.buildCowLoadedTruck();
-        break;
       case 'truck':
         this.buildCommercialTruck();
         break;
@@ -133,127 +133,6 @@ export class TrafficVehicle {
       cowBlack: new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.7 }),
       horn: new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.4 })
     };
-  }
-
-  // ========================================================
-  // 1. COW-LOADED DESHI TRUCK (গোরু-ভর্তি দেশি ট্রাক)
-  // ========================================================
-  buildCowLoadedTruck() {
-    const cabColors = [0x0284c7, 0x16a34a, 0xd97706, 0xdc2626];
-    const cabColor = cabColors[Math.floor(Math.random() * cabColors.length)];
-    const mats = this.getVehicleMaterials(cabColor);
-
-    this.collisionSize.set(2.35, 2.9, 6.4);
-
-    // Chassis Frame
-    const frameGeo = new THREE.BoxGeometry(2.0, 0.4, 6.2);
-    const frame = new THREE.Mesh(frameGeo, mats.darkTrim);
-    frame.position.set(0, 0.6, 0);
-    this.group.add(frame);
-
-    // Front Bumper / Bull Bar
-    const bumperGeo = new THREE.BoxGeometry(2.3, 0.4, 0.25);
-    const bumper = new THREE.Mesh(bumperGeo, mats.darkTrim);
-    bumper.position.set(0, 0.6, -3.15);
-    this.group.add(bumper);
-
-    // Hood / Bonnet
-    const hoodGeo = new THREE.BoxGeometry(1.8, 0.9, 1.5);
-    const hood = new THREE.Mesh(hoodGeo, mats.body);
-    hood.position.set(0, 1.25, -2.2);
-    this.group.add(hood);
-
-    // Cabin
-    const cabGeo = new THREE.BoxGeometry(2.1, 1.5, 1.5);
-    const cab = new THREE.Mesh(cabGeo, mats.body);
-    cab.position.set(0, 1.8, -0.7);
-    this.group.add(cab);
-
-    // Windshield
-    const windshieldGeo = new THREE.PlaneGeometry(1.85, 0.7);
-    const windshield = new THREE.Mesh(windshieldGeo, mats.glass);
-    windshield.position.set(0, 1.95, -1.46);
-    this.group.add(windshield);
-
-    // Headlights
-    [-0.7, 0.7].forEach((x) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.05), mats.headlight);
-      hl.position.set(x, 1.15, -3.18);
-      this.group.add(hl);
-    });
-
-    // Wooden Cargo Bed (Dala)
-    const bedGeo = new THREE.BoxGeometry(2.25, 0.12, 3.6);
-    const bed = new THREE.Mesh(bedGeo, mats.wood);
-    bed.position.set(0, 1.05, 1.5);
-    this.group.add(bed);
-
-    // High Slotted Wooden Rails
-    [-1.12, 1.12].forEach((x) => {
-      const railGeo = new THREE.BoxGeometry(0.08, 1.3, 3.6);
-      const rail = new THREE.Mesh(railGeo, mats.wood);
-      rail.position.set(x, 1.7, 1.5);
-      this.group.add(rail);
-    });
-
-    const tailGeo = new THREE.BoxGeometry(2.25, 1.2, 0.08);
-    const tailgate = new THREE.Mesh(tailGeo, mats.wood);
-    tailgate.position.set(0, 1.65, 3.3);
-    this.group.add(tailgate);
-
-    // Taillights
-    [-0.85, 0.85].forEach((x) => {
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.05), mats.taillight);
-      tl.position.set(x, 0.75, 3.32);
-      this.group.add(tl);
-    });
-
-    // 3 Cows Peeking out of the cargo bed!
-    const cowPositions = [
-      { x: -0.45, z: 0.5, mat: mats.cowWhite },
-      { x: 0.45, z: 1.5, mat: mats.cowFawn },
-      { x: -0.35, z: 2.4, mat: mats.cowBlack }
-    ];
-
-    cowPositions.forEach((cp) => {
-      const cowHeadGroup = new THREE.Group();
-      cowHeadGroup.position.set(cp.x, 2.2, cp.z);
-
-      // Cow Head
-      const hGeo = new THREE.BoxGeometry(0.42, 0.45, 0.6);
-      const head = new THREE.Mesh(hGeo, cp.mat);
-      cowHeadGroup.add(head);
-
-      // Snout
-      const sGeo = new THREE.BoxGeometry(0.3, 0.25, 0.25);
-      const snout = new THREE.Mesh(sGeo, mats.darkTrim);
-      snout.position.set(0, -0.08, 0.38);
-      cowHeadGroup.add(snout);
-
-      // Horns
-      [-0.18, 0.18].forEach((hx) => {
-        const hornGeo = new THREE.ConeGeometry(0.05, 0.28, 6);
-        const horn = new THREE.Mesh(hornGeo, mats.horn);
-        horn.position.set(hx, 0.26, 0.05);
-        horn.rotation.z = hx > 0 ? -0.35 : 0.35;
-        cowHeadGroup.add(horn);
-      });
-
-      this.group.add(cowHeadGroup);
-    });
-
-    // Truck Wheels (Front single, Rear dual)
-    const wheelPositions = [
-      { x: -1.05, z: -2.1 }, { x: 1.05, z: -2.1 },
-      { x: -1.05, z: 1.8 }, { x: 1.05, z: 1.8 }
-    ];
-
-    wheelPositions.forEach((pos) => {
-      const wheel = this.createSimpleWheel(mats, 0.5, 0.3);
-      wheel.position.set(pos.x, 0.5, pos.z);
-      this.group.add(wheel);
-      this.wheels.push(wheel);
-    });
   }
 
   // ========================================================

@@ -25,7 +25,7 @@ function extend(mat, key, { uniforms, vertexPars, vertexMain, fragPars, map, rou
 }
 
 const COMMON = /* glsl */`
-uniform sampler2D tNoise; uniform float uNight; uniform float uWet; uniform float uRain; uniform float uTime;
+uniform sampler2D tNoise; uniform float uNight; uniform float uWet; uniform float uTime;
 varying vec2 vWp;
 float hash21(vec2 p){ p = fract(p * vec2(0.1231, 0.4562)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 // street lamps: every 60 m on the right, offset 30 m on the left
@@ -38,7 +38,7 @@ float lampPool(vec2 w, float on){
 `;
 
 const shared = (tex) => ({
-  tNoise: { value: tex.noise }, uNight: world.night, uWet: world.wet, uRain: world.rain, uTime: world.time
+  tNoise: { value: tex.noise }, uNight: world.night, uWet: world.wet, uTime: world.time
 });
 
 // ---------------------------------------------------------------- ROAD
@@ -65,9 +65,9 @@ export function createRoadMaterial(tex, reflection) {
       float wear = vRoad.x;
       vec3 alb = mix(texture2D(tAsphalt, wp * 0.62).rgb, texture2D(tAsphalt, wp.yx * 0.173 + 0.4).rgb, 0.45);
       alb = mix(alb, texture2D(tConcrete, wp * 0.16).rgb * 0.62, vRoad.y);
-      alb *= mix(0.72, 1.42, n0.r) * mix(0.86, 1.14, n1.g);
+      alb *= mix(0.86, 1.2, n0.r) * mix(0.93, 1.07, n1.g);
       vec4 tn = texture2D(tAsphaltN, wp * 0.62);
-      rdN = vec3((tn.xy * 2.0 - 1.0) * 0.55, 1.0);
+      rdN = vec3((tn.xy * 2.0 - 1.0) * 0.24, 1.0);
       rdRough = tn.a;
 
       // Tyre-polished wheel tracks and a dark oil line in every lane
@@ -84,7 +84,7 @@ export function createRoadMaterial(tex, reflection) {
       vec2 half2 = vec2(0.18 + 0.20 * hash21(cell + 7.0), 0.12 + 0.28 * hash21(cell + 13.0));
       vec2 pd = (abs(cf + (n2.rg - 0.5) * 0.05) - half2) * vec2(4.33, 9.0);
       float pe = max(pd.x, pd.y);
-      float has = step(1.0 - wear * 0.42, rnd);
+      float has = step(1.0 - wear * 0.24, rnd);
       float patchM = has * (1.0 - smoothstep(-0.03, 0.05, pe));
       float seam = has * (1.0 - smoothstep(0.02, 0.07, abs(pe)));
       alb = mix(alb, alb * mix(0.55, 1.35, hash21(cell + 3.0)), patchM);
@@ -92,8 +92,8 @@ export function createRoadMaterial(tex, reflection) {
 
       // Alligator cracks where the surface is worn
       float cr = min(abs(n2.r - 0.5), abs(n2.b - 0.5));
-      float crack = (1.0 - smoothstep(0.004, 0.022, cr)) * smoothstep(0.62 - wear * 0.22, 0.80 - wear * 0.2, n1.b);
-      alb *= 1.0 - crack * 0.72;
+      float crack = (1.0 - smoothstep(0.004, 0.022, cr)) * smoothstep(0.76 - wear * 0.16, 0.92 - wear * 0.14, n1.b);
+      alb *= 1.0 - crack * 0.45;
 
       // Thermoplastic markings with chipped paint
       float chip = smoothstep(0.30 + wear * 0.17, 0.44 + wear * 0.15, n2.g * 0.6 + n1.a * 0.4);
@@ -109,15 +109,18 @@ export function createRoadMaterial(tex, reflection) {
       alb = mix(alb, texture2D(tDirt, wp * 0.3).rgb * 0.75, dust * 0.85);
       rdRough = mix(rdRough, 0.95, dust);
 
-      // Damp film and standing water
+      // Freshly rolled bitumen: dark, smooth, with a polish that mirrors the sky at a glance
+      alb *= mix(0.80, 1.0, max(dust, paint));
+      rdRough = mix(clamp(rdRough * 0.54, 0.32, 0.54), rdRough, max(dust, crack * 0.8));
+
+      // Only the odd small puddle
       float low = n0.g * 0.62 + n1.b * 0.38 - track * 0.03 + smoothstep(4.0, 6.0, ax) * 0.05;
-      float level = mix(0.70, 0.43, uWet);
+      float level = mix(0.74, 0.60, uWet);
       rdPuddle = smoothstep(level, level + 0.055, low) * (1.0 - vRoad.y * 0.35);
-      rdWet = clamp(max(rdPuddle, smoothstep(level - 0.20, level + 0.02, low) * (0.35 + uWet * 0.65)), 0.0, 1.0);
-      alb *= mix(1.0, 0.46, rdWet * (1.0 - paint * 0.5));
+      rdWet = clamp(max(rdPuddle, smoothstep(level - 0.05, level + 0.02, low) * 0.7), 0.0, 1.0);
+      alb *= mix(1.0, 0.55, rdWet * (1.0 - paint * 0.5));
       diffuseColor.rgb = alb;`,
     rough: /* glsl */`
-      float ripple = 0.0;
       rdRough = mix(rdRough, 0.33, rdWet * 0.8);
       rdRough = mix(rdRough, 0.05, rdPuddle);
       float roughnessFactor = clamp(rdRough, 0.04, 1.0);`,
@@ -125,7 +128,7 @@ export function createRoadMaterial(tex, reflection) {
       float farF = 1.0 - smoothstep(9.0, 45.0, length(vViewPosition));
       vec3 wn = vec3(rdN.xy * mix(1.0, 0.2, rdWet) * mix(1.0, 0.1, rdPuddle) * (1.0 - rdPaint * 0.5) * farF, 1.0);
       vec2 r1 = texture2D(tNoise, vWp * 0.9 + vec2(uTime * 0.31, uTime * 0.23)).ba - texture2D(tNoise, vWp * 0.9 - vec2(uTime * 0.27, -uTime * 0.29)).ba;
-      wn.xy += r1 * rdWet * (0.02 + uRain * 0.13) * farF;
+      wn.xy += r1 * rdPuddle * 0.02 * farF;
       wn = normalize(wn);
       normal = normalize((viewMatrix * vec4(wn.x, wn.z, wn.y, 0.0)).xyz);`,
     emissive: /* glsl */`
@@ -141,7 +144,7 @@ export function createRoadMaterial(tex, reflection) {
         vec3 refl = textureLod(tReflect, clamp(suv, 0.002, 0.998), blur).rgb * 0.5
                   + textureLod(tReflect, clamp(suv + vec2(0.0, 0.012 * blur), 0.002, 0.998), blur + 0.7).rgb * 0.25
                   + textureLod(tReflect, clamp(suv - vec2(0.0, 0.012 * blur), 0.002, 0.998), blur + 0.7).rgb * 0.25;
-        float w = 1.0 - smoothstep(0.30, 0.72, roughnessFactor);
+        float w = 1.0 - smoothstep(0.34, 0.78, roughnessFactor);
         float gloss = mix(0.55, 1.0, rdPuddle);
         reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular * 0.6, refl * F * gloss * 1.15, w);
       }`
@@ -223,7 +226,7 @@ export function createWaterMaterial(tex) {
       vec2 a = texture2D(tNoise, vWp * 0.10 + vec2(uTime * 0.016, uTime * 0.026)).ba;
       vec2 b = texture2D(tNoise, vWp * 0.23 - vec2(uTime * 0.035, uTime * 0.017)).ab;
       float farF = 1.0 - smoothstep(30.0, 160.0, length(vViewPosition)) * 0.8;
-      vec3 wn = normalize(vec3((a.x + b.x - 1.0) * 0.26 * farF, 1.0, (a.y + b.y - 1.0) * 0.26 * farF));
+      vec3 wn = normalize(vec3((a.x + b.x - 1.0) * 0.12 * farF, 1.0, (a.y + b.y - 1.0) * 0.12 * farF));
       normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);`,
     // Cheap Fresnel boost: grazing water should mirror the sky strongly
     light: /* glsl */`

@@ -77,7 +77,7 @@ class BangladeshTruckGame {
     this.environment = new Environment(this.scene, this.renderer, textures, tier);
     this.roadManager = new RoadManager(this.scene, {
       textures, reflection: this.reflection, tier,
-      vehicleProtos: { rickshaw: staticModel(new DeshiRickshaw()), cng: staticModel(new DeshiCNG()) }
+      vehicleProtos: { rickshaw: staticModel(new DeshiRickshaw({ lite: true })), cng: staticModel(new DeshiCNG({ lite: true })) }
     });
 
     // 4. Authentic Bangladeshi Player Vehicles (Truck, Rickshaw, CNG)
@@ -122,7 +122,7 @@ class BangladeshTruckGame {
     this._rightRearPos = new THREE.Vector3();
 
     this.boostFx = 0;
-    this._bend = { x: 0, y: 0 };
+    this.turn = 0;
     this.bindEvents();
     this.resize();
     this.initGame();
@@ -290,11 +290,12 @@ class BangladeshTruckGame {
   renderFrame(time, delta) {
     const player = this.playerVehicle, z = player.group.position.z;
     const playing = this.gameState.state !== STATES.MENU;
+    const turn = this.roadManager.bend(z, this.camera.position.x, this.camera.position.z, playing);
+    this.turn += (turn - this.turn) * Math.min(1, delta * 5); // eased: vehicle and camera lean into it
+    this.environment.heading = this.roadManager.heading;
     this.environment.update(player, playing ? -z : 0, time, delta);
     this.environment.grade(this.postFX);
 
-    const bend = playing ? this.roadManager.bend(z, this._bend) : { x: 0, y: 0 };
-    Environment.setCurve(bend.x, bend.y, z, this.camera.position.z);
 
     const boosting = this.gameState.state === STATES.PLAYING && this.gameState.isBoosting;
     this.boostFx += ((boosting ? 1 : 0) - this.boostFx) * Math.min(1, delta * 5);
@@ -349,6 +350,7 @@ class BangladeshTruckGame {
       this.playerVehicle.group.position.z -= speedMs * delta;
       this.playerVehicle.group.position.x = this.gameState.currentLaneX;
 
+      this.playerVehicle.turn = this.turn;
       // Update vehicle animations (wheels, banking, lights, boost flames)
       this.playerVehicle.update(
         this.gameState.speedKmh,
@@ -394,6 +396,9 @@ class BangladeshTruckGame {
       if (hitCar) {
         this.onCrash(hitCar);
       }
+
+      this.uiManager.showCorner(this.roadManager.nextCorner(this.playerVehicle.group.position.z));
+      this.cameraController.turn = this.turn;
 
       // 8. Update Speed Lines & Camera
       this.speedLines.update(
