@@ -464,6 +464,24 @@ function lampPost() { // arm reaches towards -X
   return g;
 }
 
+/** Left roadside, one chunk long: painted kerb stones and red-banded guide posts */
+function verge() {
+  const g = new THREE.Group(), white = std(0xe9e6dc, 0.7), black = std(0x1c1d1f, 0.75), red = std(0xc22a2a, 0.6);
+  for (let i = 0; i < 40; i++) box(g, 0.24, 0.24, 1.46, i % 2 ? white : black, 0, 0.05, -29.25 + i * 1.5);
+  for (let i = 0; i < 5; i++) {
+    const z = -24 + i * 12;
+    box(g, 0.17, 0.95, 0.17, white, -2.3, 0.42, z); box(g, 0.185, 0.2, 0.185, red, -2.3, 0.72, z); box(g, 0.22, 0.05, 0.22, white, -2.3, 0.92, z);
+  }
+  return g;
+}
+/** Lime-washed trunk base, as on highway trees */
+function limeBand() {
+  const g = new THREE.Group(), m = new THREE.Mesh(new THREE.CylinderGeometry(0.375, 0.42, 1.25, 9, 1, true), std(0xf1eee4, 0.9));
+  m.position.y = 0.5; g.add(m);
+  const r = new THREE.Mesh(new THREE.CylinderGeometry(0.372, 0.378, 0.16, 9, 1, true), std(0xb5342c, 0.9)); r.position.y = 1.18; g.add(r);
+  return g;
+}
+
 export function buildKinds({ props, tier, vehicleProtos }) {
   const atlas = foliageAtlas(tier.texSize >= 1024 ? 2048 : 1024);
   const leaves = createFoliageMaterial(atlas, { sway: 0.0022 });
@@ -511,7 +529,7 @@ export function buildKinds({ props, tier, vehicleProtos }) {
   const kinds = {
     palmA: { parts: plant(palm(9.5, 1.5)), max: 6, reflect: true, shadow: true },
     palmB: { parts: plant(palm(7.4, -0.9)), max: 6, reflect: true, shadow: true },
-    treeA: { parts: plant(broadleaf(8.5, 2.9, 17, mango)), max: 9, reflect: true, shadow: true },
+    treeA: { parts: plant(broadleaf(8.5, 2.9, 17, mango)), max: 12, reflect: true, shadow: true },
     treeB: { parts: plant(broadleaf(11, 3.5, 15, krishna)), max: 7, reflect: true, shadow: true },
     bamboo: { parts: plant(bamboo()), max: 5, reflect: true },
     banana: { parts: plant(banana()), max: 9, reflect: true, shadow: true },
@@ -536,6 +554,8 @@ export function buildKinds({ props, tier, vehicleProtos }) {
     manC: { parts: parts(person(2, [0xb5472f, 0x4a4238])), max: 12, reflect: true, shadow: true },
     womanA: { parts: parts(person(3, [0x7a1f3d, 0xc2334d])), max: 9, reflect: true, shadow: true },
     womanB: { parts: parts(person(4, [0x1f5c4d, 0xd89b2b])), max: 9, reflect: true, shadow: true },
+    verge: { parts: parts(verge()), max: 1, reflect: true, noScatter: true },
+    limeBand: { parts: parts(limeBand()), max: 5, reflect: true, noScatter: true },
     lamp: { parts: parts(lampPost(), [{ geometry: headGeo, material: lampGlow }, { geometry: coneGeo, material: coneMat, noShadow: true }]), max: 2, reflect: true, noScatter: true },
     pole: { parts: parts(pole), max: 1, reflect: true, noScatter: true }
   };
@@ -560,6 +580,8 @@ export class InstanceField {
     this._p = new THREE.Vector3(); this._y = new THREE.Vector3(0, 1, 0); this._c = new THREE.Color();
     Object.entries(kinds).forEach(([name, k]) => {
       k.used = 0;
+      // Chunks ahead worth drawing: small things are a pixel or two beyond this
+      k.range = /man[A-C]|rickshaw|cng|bush|grass|hay|limeBand/.test(name) ? 3 : /paddy|mustard|tea|banana|verge/.test(name) ? 4 : 99;
       k.per = k.noScatter ? k.max : Math.max(1, Math.ceil(k.max * tier.scatter));
       const cap = k.per * chunkSlots;
       const matrices = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
@@ -573,18 +595,18 @@ export class InstanceField {
         m.name = name;
         m.castShadow = !!k.shadow && tier.propShadows && !p.noShadow && !p.material.isMeshBasicMaterial;
         m.receiveShadow = !p.material.isMeshBasicMaterial;
-        if (k.reflect && (tier.reflectScenery ? tier.name === 'high' || !/man|bush|banana|house|hay|bamboo|pole/.test(name) : /shop|lamp|tower/.test(name))) m.layers.enable(reflectLayer);
+        if (k.reflect && (tier.name === 'high' || /shop|lamp|tower/.test(name))) m.layers.enable(reflectLayer);
         scene.add(m);
         this.meshes.push(m);
         return m;
       });
       k.matrices = matrices; k.colors = colors;
       // Per-chunk staging; only instances that exist are packed and drawn
-      k.slots = Array.from({ length: chunkSlots }, () => ({ n: 0, m: new Float32Array(k.per * 16), c: new Float32Array(k.per * 3) }));
+      k.slots = Array.from({ length: chunkSlots }, () => ({ n: 0, at: 0, m: new Float32Array(k.per * 16), c: new Float32Array(k.per * 3) }));
     });
   }
 
-  begin(slot) { this.slot = slot; Object.values(this.kinds).forEach((k) => { k.used = 0; }); }
+  begin(slot, chunk) { this.slot = slot; this.chunk = chunk; Object.values(this.kinds).forEach((k) => { k.used = 0; }); }
 
   put(name, x, y, z, rot = 0, scale = 1, tint = 1, scaleY = scale) {
     const k = this.kinds[name];
@@ -599,11 +621,23 @@ export class InstanceField {
 
   end() {
     Object.values(this.kinds).forEach((k) => {
-      const before = k.slots[this.slot].n;
-      k.slots[this.slot].n = k.used;
-      if (!before && !k.used) return;
+      const st = k.slots[this.slot], before = st.n;
+      st.n = k.used; st.at = this.chunk;
+      if (before || k.used) this.pack(k);
+    });
+  }
+
+  // Called when the player enters a new chunk (or clears the one behind)
+  focus(first, here) {
+    if (first === this.first && here === this.here) return;
+    this.first = first; this.here = here;
+    Object.values(this.kinds).forEach((k) => this.pack(k));
+  }
+
+  pack(k) {
       let n = 0;
       k.slots.forEach((st) => {
+        if (!st.n || st.at < this.first || st.at > this.here + k.range) return;
         k.matrices.array.set(st.m.subarray(0, st.n * 16), n * 16);
         k.colors.array.set(st.c.subarray(0, st.n * 3), n * 3);
         n += st.n;
@@ -614,6 +648,5 @@ export class InstanceField {
         k.colors.addUpdateRange(0, n * 3); k.colors.needsUpdate = true;
       }
       k.meshes.forEach((m) => { m.count = n; });
-    });
   }
 }

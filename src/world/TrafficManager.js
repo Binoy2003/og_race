@@ -6,6 +6,7 @@
 
 import { TrafficVehicle } from '../models/TrafficVehicles.js';
 import { CONFIG } from '../config.js';
+import { REFLECT_LAYER } from '../render/Reflection.js';
 
 const MIX = ['cow_truck', 'bus', 'cng', 'sedan', 'truck', 'rickshaw', 'suv', 'cng', 'bus', 'rickshaw'];
 // Slow vehicles keep left, as on a real Bangladeshi highway. [type, weight]
@@ -19,7 +20,8 @@ const VIEW = 235;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export class TrafficManager {
-  constructor(scene, poolSize) {
+  constructor(scene, poolSize, mirrorRange = 80) {
+    this.mirrorRange = mirrorRange;
     this.pool = [];
     this.activeVehicles = [];
     for (let i = 0; i < poolSize; i++) {
@@ -75,7 +77,8 @@ export class TrafficManager {
     for (let i = this.activeVehicles.length - 1; i >= 0; i--) {
       const v = this.activeVehicles[i];
       v.update(playerSpeedKmh, delta);
-      const z = v.group.position.z;
+      const z = v.group.position.z, mirror = playerZ - z < this.mirrorRange;
+      if (v.mirror !== mirror) { v.mirror = mirror; v.group.traverse((o) => { if (mirror) o.layers.enable(REFLECT_LAYER); else o.layers.disable(REFLECT_LAYER); }); }
       if (z > playerZ + CONFIG.TRAFFIC.DESPAWN_DISTANCE || z < playerZ - VIEW - 90) {
         v.despawn();
         this.activeVehicles.splice(i, 1);

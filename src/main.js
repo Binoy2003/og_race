@@ -11,6 +11,7 @@ import { SoundManager } from './audio/SoundManager.js';
 import { DeshiTruck } from './models/DeshiTruck.js';
 import { DeshiRickshaw } from './models/DeshiRickshaw.js';
 import { DeshiCNG } from './models/DeshiCNG.js';
+import { DeshiBike } from './models/DeshiBike.js';
 import { RoadManager } from './world/RoadManager.js';
 import { Environment } from './world/Environment.js';
 import { TrafficManager } from './world/TrafficManager.js';
@@ -80,11 +81,12 @@ class BangladeshTruckGame {
       vehicleProtos: { rickshaw: staticModel(new DeshiRickshaw({ lite: true })), cng: staticModel(new DeshiCNG({ lite: true })) }
     });
 
-    // 4. Authentic Bangladeshi Player Vehicles (Truck, Rickshaw, CNG)
+    // 4. Authentic Bangladeshi Player Vehicles (Truck, Rickshaw, CNG, Bike)
     this.vehicles = {
       truck: new DeshiTruck(),
       rickshaw: new DeshiRickshaw(),
-      cng: new DeshiCNG()
+      cng: new DeshiCNG(),
+      bike: new DeshiBike()
     };
 
     Object.values(this.vehicles).forEach((v) => {
@@ -105,7 +107,7 @@ class BangladeshTruckGame {
     this.soundManager.setVehicleType(this.currentVehicleType);
     this.uiManager.setSelectedVehicle(this.currentVehicleType);
 
-    this.trafficManager = new TrafficManager(this.scene, tier.traffic);
+    this.trafficManager = new TrafficManager(this.scene, tier.traffic, tier.name === 'high' ? 200 : 70);
     this.particleSystem = new ParticleSystem(this.scene);
     this.speedLines = new SpeedLines(this.scene);
     this.cameraController = new CameraController(this.camera);
@@ -135,7 +137,7 @@ class BangladeshTruckGame {
     this.camera.updateProjectionMatrix();
     const [w, h] = this.quality.renderSize(width, height);
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(w, h, false);
+    this.renderer.setSize(...this.quality.outputSize(width, height), false);
     this.postFX.setSize(w, h);
     this.reflection.setSize(w, h);
   }
@@ -386,7 +388,7 @@ class BangladeshTruckGame {
         (vehicle) => {
           // Near Miss / Close Call Callback!
           const result = this.gameState.addNearMiss();
-          this.soundManager.playNearMiss(result.combo);
+          this.soundManager.playNearMiss(result.combo, Math.sign(vehicle.group.position.x - this.playerVehicle.group.position.x) * 0.7);
           this.uiManager.showNearMiss(result.bonus, result.combo);
         }
       );
@@ -416,6 +418,7 @@ class BangladeshTruckGame {
       );
 
       // 9. Update Heavy Diesel Sound & Rural Ambience
+      this.soundManager.night = this.environment.now.night;
       this.soundManager.update(
         this.gameState.speedKmh,
         isBraking,

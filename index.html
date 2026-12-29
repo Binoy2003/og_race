@@ -10,6 +10,11 @@
   <meta name="theme-color" content="#090d0b">
   <meta name="format-detection" content="telephone=no">
   <title>OG_RACE – Bangladesh Highway Racing</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="./icons/favicon-48.png">
+  <link rel="icon" type="image/png" sizes="96x96" href="./icons/favicon-96.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./styles/main.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,11 +31,12 @@
     <div id="menu-screen" class="screen">
       <div class="panel">
         <div class="menu-title-wrap">
+          <img class="game-logo" src="./icons/logo.png" width="269" height="110" alt="OG_RACE logo">
           <h1 class="game-title">OG_RACE</h1>
           <div class="subtitle">BANGLADESH HIGHWAY RACING</div>
         </div>
 
-        <!-- 3 Vehicle Modes Selector -->
+        <!-- 4 Vehicle Modes Selector -->
         <div class="vehicle-select-container">
           <div class="select-label">CHOOSE YOUR VEHICLE</div>
           <div class="vehicle-selector">
@@ -175,6 +181,24 @@
                 </svg>
               </span>
               <span class="veh-name">CNG</span>
+            </button>
+            <button class="veh-btn" data-veh="bike" title="Baul 80 Vintage Bike">
+              <span class="veh-icon">
+                <svg class="veh-svg" viewBox="0 0 64 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <g stroke="#1f2421" stroke-width="2.4"><circle cx="14" cy="36" r="8"/><circle cx="50" cy="36" r="8"/></g>
+                  <g stroke="#cbd5e1" stroke-width="0.8"><circle cx="14" cy="36" r="5.8"/><circle cx="50" cy="36" r="5.8"/><path d="M14 30v12M8 36h12M50 30v12M44 36h12M10 32l8 8M18 32l-8 8M46 32l8 8M54 32l-8 8"/></g>
+                  <path d="M4 31C6 25 12 23 19 26L24 20H12Z" fill="#0f7a56"/>
+                  <path d="M12 21H27C28 28 32 32 38 30L42 15L45 16L41 34H25C22 31 20 28 18 27Z" fill="#0f7a56" stroke="#063324" stroke-width="0.6"/>
+                  <path d="M41 14L36 34L41 36L45 24Z" fill="#f3e8cd" stroke="#c8202f" stroke-width="0.6"/>
+                  <path d="M44 16L51 36" stroke="#0f7a56" stroke-width="3"/>
+                  <path d="M41 32C43 25 53 24 58 31" stroke="#0f7a56" stroke-width="2.4"/>
+                  <path d="M10 18.5C14 16 24 16 28 19V21H10Z" fill="#7a4526"/>
+                  <rect x="4" y="12" width="6" height="8" rx="1" fill="#cbd5e1"/><path d="M4 15h6M4 17.6h6" stroke="#d9a441"/>
+                  <path d="M24 38H6" stroke="#e2e8f0" stroke-width="2.6" stroke-linecap="round"/><circle cx="29" cy="36" r="4" fill="#94a3b8"/>
+                  <path d="M37 10L43 12" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round"/><circle cx="46" cy="13.5" r="3.4" fill="#fff2cf" stroke="#0f7a56" stroke-width="1.4"/>
+                </svg>
+              </span>
+              <span class="veh-name">BIKE</span>
             </button>
           </div>
         </div>

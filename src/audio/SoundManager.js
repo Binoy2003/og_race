@@ -1,6 +1,6 @@
 // ===================================================================
-// OG_RACE - SMOOTH, SOOTHING & SATISFYING CAR AUDIO ENGINE
-// Designed for a refined, pleasant, warm automotive cruising feel
+// OG_RACE - PROCEDURAL AUDIO
+// Per-vehicle engines, wind, birds and crickets, horns, whooshes and impacts
 // ===================================================================
 
 export class SoundManager {
@@ -12,25 +12,16 @@ export class SoundManager {
     // Master bus
     this.masterGain = null;
 
-    // Smooth Engine Synthesizer Nodes
-    this.engineGain = null;
-    this.engineFilter = null;
-    this.baseOsc = null;        // Warm fundamental triangle wave
-    this.subOsc = null;         // Deep, smooth sub-harmonic sine
-    this.midOsc = null;         // Silky 2nd harmonic sine
-    this.highOsc = null;        // Subtle 3rd harmonic sheen
-    this.turboOsc = null;       // Smooth turbo spool glide for boost
+    this.engine = null;          // { src, gain, filter } for the current vehicle
+    this.engineBuffers = {};
+    this.revs = 0.7;
+    this.turboOsc = null;
     this.turboGain = null;
-
-    // Smooth Highway Road / Wind Ambience
     this.roadGain = null;
     this.roadFilter = null;
-
-    // Dynamic smoothing state
-    this.currentRPM = 900;       // Smooth idle RPM ~900
-    this.targetPitch = 60;
-    this.currentPitch = 60;
-    this.vehicleType = 'truck'; // 'truck' | 'rickshaw' | 'cng'
+    this.night = 0;
+    this.nextBird = 2;
+    this.vehicleType = 'truck'; // 'truck' | 'rickshaw' | 'cng' | 'bike'
 
     // Crash voice buffer ("এটা কি করলি মামা!")
     this.crashVoiceBuffer = null;
@@ -40,6 +31,7 @@ export class SoundManager {
 
   setVehicleType(type) {
     this.vehicleType = type;
+    if (this.isInitialized) this.startEngine();
   }
 
   bindUnlock() {
@@ -57,6 +49,11 @@ export class SoundManager {
       window.removeEventListener('touchstart', unlock);
     };
 
+    // Phones suspend audio after calls, locks and tab switches: wake it on the next touch
+    window.addEventListener('pointerup', () => { if (this.ctx && this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {}); });
+    document.addEventListener('visibilitychange', () => {
+      if (this.ctx) (document.hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
+    });
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     window.addEventListener('touchstart', unlock);
@@ -69,11 +66,16 @@ export class SoundManager {
 
       // Master output - comfortable, non-fatiguing volume
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 0.45, this.ctx.currentTime);
-      this.masterGain.connect(this.ctx.destination);
+      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 0.62, this.ctx.currentTime);
+      // Gentle limiter: loud moments stay full without clipping small phone speakers
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.18;
+      this.masterGain.connect(comp);
+      comp.connect(this.ctx.destination);
 
-      this.setupSmoothCarSynth();
+      this.setupEngine();
       this.setupRoadNoise();
+      this.setupCrickets();
       this.loadCrashVoice();
 
       this.isInitialized = true;
@@ -101,81 +103,124 @@ export class SoundManager {
   }
 
   // =================================================================
-  // 1. SMOOTH & SOOTHING CAR ENGINE SYNTHESIZER
-  // Rich, warm harmonic layers (triangle + sine) with Butterworth filter
+  // 1. ENGINES
+  // Each engine is a one-second loop of individual firing strokes (exhaust
+  // thump, body resonance, mechanical tick), sped up with the revs.
   // =================================================================
-  setupSmoothCarSynth() {
+  static ENGINES = {
+    // fires per second at rate 1, [resonance Hz, decay /s, level], noise, rate range, filter range, level
+    truck: { hz: 24, cyl: 6, res: [[52, 22, 1], [104, 30, 0.6], [215, 55, 0.3], [430, 90, 0.12]], noise: 0.2, tick: 0.1, rate: [0.8, 1.9], cut: [420, 1300], vol: 0.5 },
+    cng: { hz: 26, cyl: 1, res: [[118, 60, 1], [245, 80, 0.7], [520, 120, 0.35], [980, 180, 0.12]], noise: 0.22, tick: 0.12, rate: [0.85, 2.3], cut: [800, 2300], vol: 0.3 },
+    bike: { hz: 20, cyl: 2, res: [[84, 38, 1], [168, 52, 0.75], [340, 85, 0.34], [690, 150, 0.12]], noise: 0.14, tick: 0.07, rate: [0.8, 2.7], cut: [650, 2100], vol: 0.38 },
+    rickshaw: { hz: 14, cyl: 1, chain: true, rate: [0.4, 1.7], cut: [2600, 4200], vol: 0.1 }
+  };
+
+  engineBuffer(type) {
+    if (this.engineBuffers[type]) return this.engineBuffers[type];
+    const p = SoundManager.ENGINES[type], sr = this.ctx.sampleRate, n = sr;
+    const buf = this.ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+    for (let k = 0; k < p.hz; k++) {
+      const at = Math.floor((k / p.hz + (p.chain ? 0 : (Math.random() - 0.5) * 0.0012)) * n);
+      const power = p.chain ? 0.7 + 0.3 * Math.random() : 0.84 + 0.16 * Math.sin((k % p.cyl) * 2.4) + (Math.random() - 0.5) * 0.07;
+      const len = Math.floor(sr * (p.chain ? 0.02 : 0.2));
+      let low = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr, j = (((at + i) % n) + n) % n; // wraps, so the loop has no seam
+        if (p.chain) { d[j] += power * Math.exp(-t * 420) * (Math.sin(t * 6.283 * 2900) * 0.6 + (Math.random() - 0.5)); continue; }
+        let s = 0;
+        for (const [f, decay, level] of p.res) s += Math.sin(t * 6.283 * f) * Math.exp(-t * decay) * level;
+        low += ((Math.random() * 2 - 1) - low) * 0.18;
+        s += low * p.noise * 3 * Math.exp(-t * 60) + (Math.random() - 0.5) * p.tick * Math.exp(-t * 700);
+        d[j] += s * power * Math.min(1, t * 900);
+      }
+    }
+    let peak = 0;
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
+    for (let i = 0; i < n; i++) d[i] = Math.tanh((d[i] / peak) * 1.35) * 0.9;
+    return (this.engineBuffers[type] = buf);
+  }
+
+  startEngine() {
+    const t = this.ctx.currentTime, type = SoundManager.ENGINES[this.vehicleType] ? this.vehicleType : 'truck';
+    if (this.engine) {
+      if (this.engine.type === type) return;
+      this.engine.gain.gain.setTargetAtTime(0, t, 0.04);
+      this.engine.src.stop(t + 0.3);
+    }
+    const src = this.ctx.createBufferSource(), filter = this.ctx.createBiquadFilter(), gain = this.ctx.createGain();
+    src.buffer = this.engineBuffer(type); src.loop = true;
+    filter.type = 'lowpass'; filter.frequency.value = 600; filter.Q.value = 0.6; gain.gain.value = 0;
+    src.connect(filter); filter.connect(gain); gain.connect(this.masterGain);
+    src.start();
+    this.engine = { type, src, filter, gain };
+  }
+
+  setupEngine() {
+    this.startEngine();
     const t = this.ctx.currentTime;
-
-    // Master engine bus
-    this.engineGain = this.ctx.createGain();
-    this.engineGain.gain.setValueAtTime(0.001, t);
-
-    // Warm Butterworth low-pass filter (Q=0.707 for smooth roll-off without harsh ringing)
-    this.engineFilter = this.ctx.createBiquadFilter();
-    this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.setValueAtTime(320, t);
-    this.engineFilter.Q.setValueAtTime(0.7, t);
-
-    // 1. Warm Fundamental Oscillator (Triangle wave - mellow odd harmonics)
-    this.baseOsc = this.ctx.createOscillator();
-    this.baseOsc.type = 'triangle';
-    this.baseOsc.frequency.setValueAtTime(58, t);
-
-    const baseGain = this.ctx.createGain();
-    baseGain.gain.setValueAtTime(0.42, t);
-    this.baseOsc.connect(baseGain);
-    baseGain.connect(this.engineFilter);
-
-    // 2. Sub-bass purr (Pure Sine wave at 0.5x octave for deep, gentle warmth)
-    this.subOsc = this.ctx.createOscillator();
-    this.subOsc.type = 'sine';
-    this.subOsc.frequency.setValueAtTime(29, t);
-
-    const subGain = this.ctx.createGain();
-    subGain.gain.setValueAtTime(0.24, t);
-    this.subOsc.connect(subGain);
-    subGain.connect(this.engineFilter);
-
-    // 3. Smooth Mid-Range Body (Pure Sine wave at 2.0x frequency for multi-cylinder hum)
-    this.midOsc = this.ctx.createOscillator();
-    this.midOsc.type = 'sine';
-    this.midOsc.frequency.setValueAtTime(116, t);
-
-    const midGain = this.ctx.createGain();
-    midGain.gain.setValueAtTime(0.14, t);
-    this.midOsc.connect(midGain);
-    midGain.connect(this.engineFilter);
-
-    // 4. Subtle High Sheen (Pure Sine wave at 3.0x frequency, gentle presence)
-    this.highOsc = this.ctx.createOscillator();
-    this.highOsc.type = 'sine';
-    this.highOsc.frequency.setValueAtTime(174, t);
-
-    const highGain = this.ctx.createGain();
-    highGain.gain.setValueAtTime(0.04, t);
-    this.highOsc.connect(highGain);
-    highGain.connect(this.engineFilter);
-
-    // 5. Silky Turbo Spool (Smooth sine glide for boost acceleration)
     this.turboOsc = this.ctx.createOscillator();
     this.turboOsc.type = 'sine';
-    this.turboOsc.frequency.setValueAtTime(280, t);
-
+    this.turboOsc.frequency.setValueAtTime(500, t);
     this.turboGain = this.ctx.createGain();
-    this.turboGain.gain.setValueAtTime(0.001, t);
+    this.turboGain.gain.setValueAtTime(0, t);
     this.turboOsc.connect(this.turboGain);
-    this.turboGain.connect(this.engineGain);
-
-    // Connect filter to engine gain and master
-    this.engineFilter.connect(this.engineGain);
-    this.engineGain.connect(this.masterGain);
-
-    this.baseOsc.start();
-    this.subOsc.start();
-    this.midOsc.start();
-    this.highOsc.start();
+    this.turboGain.connect(this.masterGain);
     this.turboOsc.start();
+  }
+
+  // Night fields: a soft pulsing trill
+  setupCrickets() {
+    const sr = this.ctx.sampleRate, n = sr * 2, buf = this.ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, trill = Math.max(0, Math.sin(t * 6.283 * 17)) * (Math.sin(t * 6.283 * 1.5) > -0.2 ? 1 : 0);
+      d[i] = Math.sin(t * 6.283 * 4300) * trill * 0.5;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    this.cricketGain = this.ctx.createGain();
+    this.cricketGain.gain.value = 0;
+    src.connect(this.cricketGain); this.cricketGain.connect(this.masterGain);
+    src.start();
+  }
+
+  out(pan = 0) {
+    if (!pan || !this.ctx.createStereoPanner) return this.masterGain;
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = pan; p.connect(this.masterGain);
+    return p;
+  }
+
+  noise(seconds = 1) { // shared burst of white noise
+    if (!this.noiseBuf) {
+      this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const s = this.ctx.createBufferSource();
+    s.buffer = this.noiseBuf;
+    s.start(this.ctx.currentTime, Math.random(), seconds);
+    return s;
+  }
+
+  // Roadside birds by day
+  bird() {
+    const t = this.ctx.currentTime, base = 2300 + Math.random() * 1500, dest = this.out(Math.random() * 1.6 - 0.8);
+    const n = 2 + Math.floor(Math.random() * 4), up = Math.random() < 0.5 ? 1.25 : 0.78;
+    for (let i = 0; i < n; i++) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain(), at = t + i * (0.11 + Math.random() * 0.03);
+      o.frequency.setValueAtTime(base, at); o.frequency.exponentialRampToValueAtTime(base * up, at + 0.07);
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.022, at + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.085);
+      o.connect(g); g.connect(dest); o.start(at); o.stop(at + 0.1);
+    }
+  }
+
+  // Air rushing past an overtaken vehicle
+  whoosh(pan) {
+    const t = this.ctx.currentTime, s = this.noise(0.6), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    f.type = 'bandpass'; f.Q.value = 0.9;
+    f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(1500, t + 0.16); f.frequency.exponentialRampToValueAtTime(300, t + 0.5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.34, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
+    s.connect(f); f.connect(g); g.connect(this.out(pan));
   }
 
   // =================================================================
@@ -284,6 +329,19 @@ export class SoundManager {
       return;
     }
 
+    if (type === 'bike') {
+      // Small twin-tone "peep-peep"
+      [0, 0.17].forEach((delay) => [415, 523].forEach((freq) => {
+        const osc = this.ctx.createOscillator(), filter = this.ctx.createBiquadFilter(), gain = this.ctx.createGain(), at = t + delay;
+        osc.type = 'square'; osc.frequency.value = freq;
+        filter.type = 'bandpass'; filter.frequency.value = 1250; filter.Q.value = 0.8;
+        gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(0.24, at + 0.01); gain.gain.setValueAtTime(0.24, at + 0.1); gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
+        osc.connect(filter); filter.connect(gain); gain.connect(this.masterGain);
+        osc.start(at); osc.stop(at + 0.16);
+      }));
+      return;
+    }
+
     if (type === 'cng') {
       // Sharp Auto-Rickshaw / CNG Beep Horn
       const cngTones = [620, 780];
@@ -373,60 +431,44 @@ export class SoundManager {
   }
 
   // =================================================================
-  // 6. FRAME-BY-FRAME SMOOTH ENGINE AUDIO UPDATE
-  // Seamless pitch glide and volume curve that feels great to drive
+  // 6. PER-FRAME MIX: revs through the gears, load, wind, birds
   // =================================================================
   update(speedKmh, isBraking, isBoosting, delta) {
     if (!this.isInitialized || !this.ctx || this.isMuted) return;
+    const t = this.ctx.currentTime, e = this.engine, p = SoundManager.ENGINES[e.type];
+    const speed = Math.min(1, Math.max(0, speedKmh / 225));
 
-    const t = this.ctx.currentTime;
-    const normSpeed = Math.min(1.0, Math.max(0, speedKmh / 200));
+    // Four gears: revs climb, drop on the change, climb again
+    const gears = [0, 0.2, 0.36, 0.56, 1.01], g = gears.findIndex((v) => speed < v) - 1;
+    const inGear = (speed - gears[g]) / (gears[g + 1] - gears[g]);
+    const target = p.chain ? speed : 0.28 + 0.1 * g + inGear * 0.4 + (isBoosting ? 0.14 : 0);
+    this.revs += (target - this.revs) * Math.min(1, delta * 4);
+    const load = isBraking ? 0.25 : isBoosting ? 1 : 0.6;
+    e.src.playbackRate.setTargetAtTime(p.rate[0] + (p.rate[1] - p.rate[0]) * this.revs, t, 0.05);
+    e.filter.frequency.setTargetAtTime(p.cut[0] + (p.cut[1] - p.cut[0]) * (this.revs * 0.55 + load * 0.45), t, 0.08);
+    e.gain.gain.setTargetAtTime(p.vol * (0.62 + 0.38 * load), t, 0.07);
 
-    // Smooth RPM & Gear transition simulation
-    // Simulates a smooth 6-speed transmission curve
-    const gearProgress = (normSpeed * 5) % 1.0;
-    const targetRPM = 900 + normSpeed * 1800 + gearProgress * 600 + (isBoosting ? 500 : 0);
-    this.currentRPM += (targetRPM - this.currentRPM) * Math.min(1, delta * 5.0);
+    this.turboOsc.frequency.setTargetAtTime(620 + speed * 700, t, 0.12);
+    this.turboGain.gain.setTargetAtTime(isBoosting ? 0.018 : 0, t, 0.12);
 
-    // Base pitch: 55 Hz (soft idle purr) smoothly ramping to 160 Hz (spirited cruise)
-    const baseFreq = 52 + (this.currentRPM / 3200) * 110;
-    this.targetPitch = Math.max(45, baseFreq);
-    this.currentPitch += (this.targetPitch - this.currentPitch) * Math.min(1, delta * 7.0);
+    this.roadGain.gain.setTargetAtTime(Math.pow(speed, 1.2) * 0.34, t, 0.1);
+    this.roadFilter.frequency.setTargetAtTime(240 + speed * 900, t, 0.1);
 
-    // Apply smoothly to oscillator harmonics
-    this.baseOsc.frequency.setTargetAtTime(this.currentPitch, t, 0.05);
-    this.subOsc.frequency.setTargetAtTime(this.currentPitch * 0.5, t, 0.05);
-    this.midOsc.frequency.setTargetAtTime(this.currentPitch * 2.0, t, 0.05);
-    this.highOsc.frequency.setTargetAtTime(this.currentPitch * 3.0, t, 0.05);
-
-    // Smooth low-pass filter cutoff (opens gently with speed, max 580 Hz for warmth)
-    const filterFreq = 300 + normSpeed * 280 + (isBoosting ? 120 : 0);
-    this.engineFilter.frequency.setTargetAtTime(filterFreq, t, 0.06);
-
-    // Smooth, pleasant engine volume curve (idle ~0.16, cruising ~0.26, boost ~0.32)
-    const targetEngineVol = 0.16 + normSpeed * 0.12 + (isBoosting ? 0.06 : 0) - (isBraking ? 0.04 : 0);
-    this.engineGain.gain.setTargetAtTime(Math.max(0.08, targetEngineVol), t, 0.06);
-
-    // Turbo spool on boost
-    if (isBoosting) {
-      this.turboOsc.frequency.setTargetAtTime(380 + normSpeed * 350, t, 0.08);
-      this.turboGain.gain.setTargetAtTime(0.05, t, 0.08);
-    } else {
-      this.turboGain.gain.setTargetAtTime(0.0001, t, 0.15);
+    this.cricketGain.gain.setTargetAtTime(Math.max(0, this.night - 0.6) * 0.03, t, 0.5);
+    this.nextBird -= delta;
+    if (this.nextBird < 0) {
+      this.nextBird = 2.5 + Math.random() * 5;
+      if (this.night < 0.4) this.bird();
     }
-
-    // Smooth highway breeze / cabin wind noise
-    const roadVol = Math.pow(normSpeed, 1.3) * 0.06;
-    this.roadGain.gain.setTargetAtTime(roadVol, t, 0.08);
-    this.roadFilter.frequency.setTargetAtTime(180 + normSpeed * 250, t, 0.08);
   }
 
   // =================================================================
   // 7. CLEAN & PLEASANT NEAR-MISS CHIME
   // Crystal clear bell ping (rewarding and pleasant to the ear)
   // =================================================================
-  playNearMiss(combo = 1) {
+  playNearMiss(combo = 1, pan = 0) {
     if (!this.ctx || this.isMuted) return;
+    this.whoosh(pan);
     const t = this.ctx.currentTime;
     const baseFreq = 880; // A5 note
     const comboFactor = 1 + (combo - 1) * 0.08;
@@ -471,6 +513,14 @@ export class SoundManager {
     dropGain.connect(this.masterGain);
     drop.start(t);
     drop.stop(t + 0.65);
+
+    // Crumpling sheet metal, then scattering glass
+    [[1100, 0.7, 0, 0.3, 0.3], [2400, 1.6, 0.05, 0.16, 0.22], [5600, 1.2, 0.12, 0.1, 0.5]].forEach(([freq, q, delay, level, len]) => {
+      const s = this.noise(len + delay), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+      f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+      g.gain.setValueAtTime(0, t); g.gain.setValueAtTime(level, t + delay); g.gain.exponentialRampToValueAtTime(0.0001, t + delay + len);
+      s.connect(f); f.connect(g); g.connect(this.masterGain);
+    });
 
     // Soft diffused impact cushion
     const bufferSize = Math.floor(this.ctx.sampleRate * 0.45);
@@ -605,19 +655,15 @@ export class SoundManager {
     localStorage.setItem('og_race_muted', this.isMuted);
 
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 0.45, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 0.62, this.ctx.currentTime);
     }
     return this.isMuted;
   }
 
   // Stop Engine Sounds (on pause, crash, menu)
   stopAll() {
-    if (this.engineGain && this.ctx) {
-      this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
-    }
-    if (this.roadGain && this.ctx) {
-      this.roadGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
-    }
+    if (!this.isInitialized) return;
+    [this.engine.gain, this.roadGain, this.cricketGain].forEach((g) => g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08));
     if (this.turboGain && this.ctx) {
       this.turboGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
     }

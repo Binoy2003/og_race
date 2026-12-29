@@ -255,18 +255,28 @@ export class RoadManager {
     const grass = (name, frac, x0, x1) => {
       const k = f.kinds[name], total = Math.round(k.per * frac);
       for (let i = 0; i < total; i++) {
-        const side = rng() < 0.5 ? -1 : 1, q = rng(), t = r(0.55, 0.95);
+        const side = rng() < 0.5 ? -1 : 1, q = rng(), t = r(0.42, 0.72);
         put(name, side * lerp(x0, x1, q * q), r(-30, 30), undefined, r(0.7, 1.25), [t, t, t * 0.9], 0);
       }
     };
 
-    f.begin(slot);
+    f.begin(slot, n);
     const lamps = ZONES[plan.zone].bio[3] > 0 && !plan.bridge;
     if (!plan.bridge) {
       f.put('pole', HALF + 2.4, 0, z0, 0);
       if (lamps) {
         f.put('lamp', 7.3, 0, z0 - 15, 0);
         f.put('lamp', -7.3, 0, z0 + 15, Math.PI);
+      }
+    }
+    if (!plan.bridge) {
+      const left = plan.landmarks.some((l) => /uiu|temple|turnL|cafeL|chawniL|gate/.test(l));
+      if (!left) f.put('verge', -HALF - 0.14, 0, z0, 0);
+      if (!/shohor|bazar/.test(plan.zone)) { // avenue of lime-washed trees along the left verge
+        for (let i = 0; i < 4; i++) {
+          const zl = -22.5 + i * 15 + r(-1, 1), x = -r(10.3, 10.8), s = r(0.66, 0.82);
+          if (put('treeA', x, zl, undefined, s, [r(0.95, 1.12), r(1, 1.12), 0.92], 2.5)) f.put('limeBand', x, this.height(n, x, zl), z0 + zl, 0, s);
+        }
       }
     }
     // Distant tree belt hides the edge of the fields
@@ -362,16 +372,17 @@ export class RoadManager {
     const here = Math.floor(-playerZ / LEN + 0.5);
     // At most one chunk per frame keeps streaming invisible
     if (this.head < here + this.slots - 2) this.build(++this.head);
+    this.field.focus(-playerZ > (here - 0.5) * LEN + 16 ? here : here - 1, here);
     Object.values(this.landmarks).forEach((l) => {
       if (l.chunk === null) return;
       const ahead = playerZ + l.chunk * LEN;
-      if (ahead < -95) { l.group.visible = false; l.chunk = null; return; }
+      if (ahead < -62) { l.group.visible = false; l.chunk = null; return; }
       this.detail(l, ahead);
     });
   }
 
   detail(l, ahead) {
-    const near = ahead < 110, mirror = this.tier.reflectScenery && ahead < (this.tier.name === 'high' ? 190 : 90);
+    const near = ahead < 110, mirror = this.tier.reflectScenery && ahead < (this.tier.name === 'high' ? 190 : 70);
     if (l.near === near && l.mirror === mirror) return;
     l.near = near; l.mirror = mirror;
     l.group.userData.fine.forEach((o) => { o.visible = near; });
@@ -406,6 +417,7 @@ export class RoadManager {
     this.turned = 0; this.heading = 0;
     Object.values(this.landmarks).forEach((l) => { l.group.visible = false; l.chunk = null; });
     this.head = -2;
+    this.field.focus(-1, 0);
     while (this.head < this.slots - 2) this.build(++this.head);
   }
 }

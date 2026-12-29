@@ -42,6 +42,9 @@ export class CameraController {
       // Elevated perspective looking down highway: player vehicle is neatly in view without blocking cars ahead!
       this.defaultOffset.set(0, 3.5, 7.6);
       this.lookOffset.set(0, 1.25, -16.0);
+    } else if (type === 'bike') {
+      this.defaultOffset.set(0, 2.6, 4.6);
+      this.lookOffset.set(0, 1.2, -16.0);
     } else if (type === 'cng') {
       // Elevated CNG perspective: gives crystal clear view of rear louvers, yellow stripe & highway ahead
       this.defaultOffset.set(0, 3.1, 6.2);
@@ -152,10 +155,10 @@ export class CameraController {
 
   // Showcase orbit camera during Main Menu (dynamically framed for Truck, Rickshaw & CNG)
   orbitMenu(time) {
-    const isSmall = this.currentVehicleType === 'rickshaw' || this.currentVehicleType === 'cng';
+    const bike = this.currentVehicleType === 'bike', isSmall = bike || this.currentVehicleType === 'rickshaw' || this.currentVehicleType === 'cng';
     const aspect = this.camera.aspect;
     const portraitFactor = aspect < 1.0 ? 1.35 : 1.0;
-    const radius = (isSmall ? 4.8 : 8.2) * portraitFactor;
+    const radius = (bike ? 3.9 : isSmall ? 4.8 : 8.2) * portraitFactor;
     const height = (isSmall ? (1.65 + Math.sin(time * 0.5) * 0.22) : (2.7 + Math.sin(time * 0.5) * 0.35)) * (aspect < 1.0 ? 1.15 : 1.0);
     const targetY = isSmall ? 1.05 : 1.35;
     const angle = time * 0.35;

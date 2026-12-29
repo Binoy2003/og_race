@@ -12,13 +12,13 @@ export const TIERS = {
     name: 'low', maxPixels: 0.62e6, samples: 0, shadowSize: 1024, propShadows: false,
     reflection: 0.25, reflectScenery: false, reflectEvery: 2,
     bloomLevels: 4, rayScale: 0.25, raySamples: 12,
-    grass: 40, scatter: 0.6, clearcoat: false, texSize: 256, anisotropy: 2, traffic: 20
+    grass: 40, scatter: 0.6, clearcoat: false, texSize: 256, anisotropy: 4, traffic: 20
   },
   medium: {
     name: 'medium', maxPixels: 1.25e6, samples: 4, shadowSize: 1024, propShadows: false,
     reflection: 0.3, reflectScenery: true, reflectEvery: 2,
     bloomLevels: 5, rayScale: 0.25, raySamples: 18,
-    grass: 130, scatter: 0.85, clearcoat: false, texSize: 512, anisotropy: 4, traffic: 26
+    grass: 130, scatter: 0.85, clearcoat: false, texSize: 512, anisotropy: 8, traffic: 26
   },
   high: {
     name: 'high', maxPixels: 2.8e6, samples: 4, shadowSize: 2048, propShadows: true,
@@ -48,7 +48,7 @@ function detectTier(renderer) {
   const cores = navigator.hardwareConcurrency || 4;
 
   if (software || weakMobile || memory <= 3 || cores <= 2) return 'low';
-  if (integrated) startScale = 0.75; // begin smooth, sharpen if there is headroom
+  if (integrated) startScale = 0.85; // begin smooth, sharpen if there is headroom
   if (isMobileDevice() || integrated || memory <= 4) return 'medium';
   return 'high';
 }
@@ -72,6 +72,13 @@ export class Quality {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const wanted = width * height * dpr * dpr;
     const k = Math.min(1, Math.sqrt(this.tier.maxPixels / wanted) * this.scale) * dpr;
+    return [Math.max(2, Math.round(width * k)), Math.max(2, Math.round(height * k))];
+  }
+
+  // The canvas itself stays at the screen's resolution (capped), so text-sharp edges survive a lower scene scale
+  outputSize(width, height) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), cap = this.tier.maxPixels * 1.9;
+    const k = Math.min(1, Math.sqrt(cap / (width * height * dpr * dpr))) * dpr;
     return [Math.max(2, Math.round(width * k)), Math.max(2, Math.round(height * k))];
   }
 

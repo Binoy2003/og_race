@@ -63,7 +63,9 @@ uniform float uBloom; uniform float uRays; uniform vec3 uSunColor; uniform vec3 
 uniform vec3 uCamRight; uniform vec3 uCamUp; uniform vec3 uCamFwd; uniform float uCamY; uniform vec2 uNF;
 uniform float uHaze; uniform vec3 uMistColor; uniform float uMist;
 uniform float uExposure; uniform vec3 uTint; uniform vec3 uShadowTint; uniform float uSat; uniform float uContrast;
-uniform float uBoost; uniform float uTime;
+uniform float uBoost; uniform float uTime; uniform vec2 uSrc; uniform float uSharp;
+float mx3(vec3 v){ return max(v.r, max(v.g, v.b)); }
+vec3 tap(vec2 o){ vec3 t = texture2D(tScene, vUv + o * uSrc).rgb; return t / (1.0 + mx3(t)); }
 
 vec3 aces(vec3 v){
   v = mat3(0.59719,0.07600,0.02840, 0.35458,0.90834,0.13383, 0.04823,0.01566,0.83777) * v;
@@ -74,7 +76,14 @@ vec3 aces(vec3 v){
 void main(){
   vec2 toC = vUv - vec2(0.5, 0.46);
   float r2 = dot(toC, toC);
-  vec3 c = texture2D(tScene, vUv).rgb;
+  vec3 c = tap(vec2(0.0));
+  { // contrast-adaptive sharpening in a bounded range, so highlights never ring
+    vec3 n = tap(vec2(0.0, 1.0)), s = tap(vec2(0.0, -1.0)), e = tap(vec2(1.0, 0.0)), w = tap(vec2(-1.0, 0.0));
+    vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w)));
+    vec3 k = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-4), 0.0, 1.0)) * uSharp;
+    c = clamp((c - (n + s + e + w) * k) / (1.0 - 4.0 * k), 0.0, 0.985);
+    c /= 1.0 - mx3(c);
+  }
   if (uBoost > 0.01){ // radial speed blur + lens fringing while boosting
     vec2 st = toC * r2 * uBoost * 0.10;
     for (int i = 1; i < 6; i++) c += texture2D(tScene, vUv - st * float(i)).rgb;
@@ -107,9 +116,9 @@ void main(){
   c = mix(vec3(l), c, uSat);
   c *= mix(uShadowTint, uTint, smoothstep(0.0, 0.75, l));
   c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
-  c *= 1.0 - smoothstep(0.16, 0.8, r2) * 0.2;
+  c *= 1.0 - smoothstep(0.2, 0.8, r2) * 0.1;
   float g = fract(sin(dot(vUv + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  gl_FragColor = vec4(c + g * 0.008, 1.0);
+  gl_FragColor = vec4(c + g * 0.004, 1.0);
 }`;
 
 export class PostFX {
@@ -135,7 +144,7 @@ export class PostFX {
       uCamRight: u(new THREE.Vector3()), uCamUp: u(new THREE.Vector3()), uCamFwd: u(new THREE.Vector3()),
       uCamY: u(4), uNF: u(new THREE.Vector2(0.1, 900)), uHaze: u(0.3), uMistColor: u(new THREE.Color()), uMist: u(0.2),
       uExposure: u(1), uTint: u(new THREE.Color(1, 1, 1)), uShadowTint: u(new THREE.Color(1, 1, 1)),
-      uSat: u(1.1), uContrast: u(0.3), uBoost: u(0), uTime: u(0)
+      uSat: u(1.1), uContrast: u(0.3), uBoost: u(0), uTime: u(0), uSrc: u(new THREE.Vector2()), uSharp: u(0.17)
     });
     this.raysOn = true;
     this._p = new THREE.Vector3();
@@ -155,6 +164,7 @@ export class PostFX {
     const rs = this.tier.rayScale;
     this.rayRT = new THREE.WebGLRenderTarget(Math.max(2, Math.round(w * rs)), Math.max(2, Math.round(h * rs)),
       { ...opt, type: THREE.UnsignedByteType });
+    this.final.uniforms.uSrc.value.set(1 / w, 1 / h);
     this.w = w; this.h = h;
   }
 

@@ -105,7 +105,7 @@ export function createRoadMaterial(tex, reflection) {
       rdPaint = paint;
 
       // Dust and soil creeping in from the shoulder
-      float dust = smoothstep(5.1, 6.6, ax + (n1.r - 0.5) * 2.2) * (1.0 - vRoad.y * 0.6);
+      float dust = smoothstep(5.1, 6.6, ax + (n1.r - 0.5) * 2.2) * (1.0 - vRoad.y * 0.6) * (wp.x < 0.0 ? 0.35 : 1.0);
       alb = mix(alb, texture2D(tDirt, wp * 0.3).rgb * 0.75, dust * 0.85);
       rdRough = mix(rdRough, 0.95, dust);
 
@@ -199,6 +199,24 @@ export function createTerrainMaterial(tex) {
       vec3 pave = texture2D(tConcrete, wp * 0.25).rgb * mix(0.55, 0.95, n0.a) * vec3(1.0, 0.95, 0.88);
       float town = vBio.z * smoothstep(0.18, 0.36, vBio.z * 0.6 + n1.b * 0.4) * (1.0 - smoothstep(26.0, 40.0, ax));
       col = mix(col, pave, town);
+      // Left side: brick-on-edge footpath (ইটের সলিং) with a border course, then a mown verge
+      float brick = step(wp.x, 0.0) * smoothstep(-0.45, -0.25, vH) * (1.0 - smoothstep(8.72, 8.80, ax));
+      if (brick > 0.0) {
+        float border = step(8.50, ax);
+        vec2 q = mix(wp.yx / vec2(0.50, 0.25), wp.xy / vec2(0.30, 0.17), border);
+        q.x += 0.5 * mod(floor(q.y), 2.0) * (1.0 - border);
+        vec2 qf = abs(fract(q) - 0.5), qw = fwidth(q) * 0.8 + 0.001;
+        float fade = 1.0 - smoothstep(0.25, 0.9, max(qw.x, qw.y));
+        float joint = max(smoothstep(0.455 - qw.x, 0.47 + qw.x, qf.x), smoothstep(0.42 - qw.y, 0.45 + qw.y, qf.y)) * fade;
+        vec3 bc = mix(vec3(0.27, 0.085, 0.050), vec3(0.42, 0.165, 0.090), mix(0.5, hash21(floor(q)), fade)) * mix(0.82, 1.15, n1.g);
+        bc = mix(bc, vec3(0.20, 0.165, 0.12), joint * 0.85);
+        bc = mix(bc, dirt * 0.9, smoothstep(0.60, 0.80, n1.r) * 0.55);                                  // dust
+        bc = mix(bc, vec3(0.085, 0.13, 0.045), smoothstep(0.62, 0.78, n0.b * 0.5 + n1.b * 0.5) * 0.45); // moss
+        col = mix(col, bc, brick);
+        shoulder = mix(shoulder, 0.0, brick); town = max(town, brick);
+      }
+      float verge = step(wp.x, 0.0) * smoothstep(8.76, 8.84, ax) * (1.0 - smoothstep(10.2, 11.6, ax)) * (1.0 - vBio.z);
+      col = mix(col, grass * vec3(0.95, 1.12, 0.85), verge * 0.85);
       float damp = uWet * smoothstep(0.40, 0.62, n1.g);
       col *= 1.0 - damp * 0.35 * (1.0 - gWater);
       diffuseColor.rgb = col;
