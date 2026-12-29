@@ -78,7 +78,7 @@ function texturedMaterial(m, usage) {
   const mat = m.clone();
   if (mat.map && mat.map.isCanvasTexture) {
     mat.map.colorSpace = THREE.SRGBColorSpace;
-    mat.map.anisotropy = 4;
+    mat.map.anisotropy = 8;
     mat.map.needsUpdate = true;
   }
   if (mat.isMeshPhysicalMaterial) { mat.transmission = 0; }

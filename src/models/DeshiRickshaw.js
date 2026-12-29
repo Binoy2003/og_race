@@ -59,9 +59,21 @@ function rickshawAtlas(scale) {
       for (let i = 0; i < 160; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.7)' : 'rgba(120,128,132,.5)'; g.beginPath(); g.arc((i * 71) % w, (i * 43) % h, 3, 0, 7); g.fill(); }
       [90, 256, 422].forEach((x, i) => { lotus(g, x, 128, 60, i === 1 ? '#264a9a' : '#e0232e', '#fff'); leaf(g, x - 34, 136, 40, 2.8); leaf(g, x + 34, 136, 40, 0.35); }); dots(g, 0, 10, w, 20, 5, ['#e0232e', '#ffd43b', '#1d8a45']); dots(g, 0, h - 10, w, 20, 5, ['#264a9a', '#ffd43b']);
     }]
+    ,lungi: [0, 832, 384, 192, (g, w, h) => { // blue check with a deep border
+      g.fillStyle = '#2b5f94'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 32) { g.fillStyle = 'rgba(14,34,66,.6)'; g.fillRect(x, 0, 14, h); g.fillStyle = 'rgba(240,232,205,.85)'; g.fillRect(x + 22, 0, 3, h); }
+      for (let y = 0; y < h; y += 32) { g.fillStyle = 'rgba(14,34,66,.5)'; g.fillRect(0, y, w, 14); g.fillStyle = 'rgba(240,232,205,.85)'; g.fillRect(0, y + 22, w, 3); }
+    }],
+    gamcha: [384, 832, 128, 192, (g, w, h) => { // red check cotton towel, striped and fringed at the ends
+      g.fillStyle = '#cf2531'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 16) { g.fillStyle = 'rgba(255,240,205,.75)'; g.fillRect(x, 0, 4, h); }
+      for (let y = 0; y < h; y += 16) { g.fillStyle = 'rgba(255,240,205,.75)'; g.fillRect(0, y, w, 4); }
+      [0, h - 30].forEach((y) => { g.fillStyle = '#f7ecd0'; g.fillRect(0, y, w, 30); g.fillStyle = '#1f7a45'; g.fillRect(0, y + 8, w, 5); g.fillStyle = '#cf2531'; g.fillRect(0, y + 17, w, 5); });
+    }]
   }, { scale }));
 }
 
+const ring = (a, n = 2.4) => { const c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.pow(Math.abs(c), 2 / n), Math.sign(s) * Math.pow(Math.abs(s), 2 / n)]; };
 const HIP = [1.03, -0.66], CRANK = [0.44, -0.72], THIGH = 0.43, SHIN = 0.43;
 
 export class DeshiRickshaw extends DeshiVehicle {
@@ -93,24 +105,24 @@ export class DeshiRickshaw extends DeshiVehicle {
 
     // Hood: bulging painted back and an arched canopy
     const outline = (t, grow = 0) => { // t 0..1 from left foot over the crown to the right foot
-      const W = 0.54 + grow, side = 0.42, arc = Math.PI * 0.62, total = side * 2 + arc, q = t * total;
+      const W = 0.54 + grow, side = 0.34, arc = Math.PI * 0.62, total = side * 2 + arc, q = t * total;
       if (q < side) return [-W, 1.3 + q];
       if (q > total - side) return [W, 1.3 + total - q];
-      const a = Math.PI - ((q - side) / arc) * Math.PI; return [Math.cos(a) * W, 1.3 + side + Math.sin(a) * (0.6 + grow)];
+      const a = Math.PI - ((q - side) / arc) * Math.PI; return [Math.cos(a) * W, 1.3 + side + Math.sin(a) * (0.5 + grow)];
     };
     { // back panel: rows shrink towards the centre and swell outwards, art mapped flat across it
-      const rings = b.lite ? 3 : 8, n = b.lite ? 14 : 36, pos = [], uv = [], idx = [], cx = 0, cy = 1.78;
+      const rings = b.lite ? 3 : 8, n = b.lite ? 14 : 36, pos = [], uv = [], idx = [], cx = 0, cy = 1.7;
       for (let r = 0; r <= rings; r++) for (let i = 0; i <= n; i++) {
         const [ox, oy] = i === n ? outline(1) : outline(i / n), k = r / rings, x = cx + (ox - cx) * k, y = cy + (oy - cy) * k;
-        pos.push(x, y, 1.03 + (1 - k * k) * 0.075); uv.push((x + 0.54) / 1.08, (y - 1.3) / 1.02);
+        pos.push(x, y, 1.03 + (1 - k * k) * 0.075); uv.push((x + 0.54) / 1.08, (y - 1.3) / 0.84);
       }
       for (let r = 0; r < rings; r++) for (let i = 0; i <= n; i++) { const a = r * (n + 1) + i, c = r * (n + 1) + ((i + 1) % (n + 1)); idx.push(a, a + n + 1, c, c, a + n + 1, c + n + 1); }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
       b.mesh(b.atlas.skin(geo, 'hood'), b.atlas.material);
     }
-    const reach = (t) => 0.98 - 0.12 * Math.sin(t * Math.PI); // the crown reaches further forward than the sides
-    const canopy = (grow, v0, v1) => (u, v) => { const [x, y] = outline(u, grow), k = v0 + (v1 - v0) * v; return [x, y + Math.sin(u * Math.PI) * k * 0.1, 1.03 - k * reach(1 - u) - Math.sin(u * Math.PI) * k * 0.1]; };
+    const reach = (t) => 0.62 - 0.08 * Math.sin(t * Math.PI); // short hood: shades the seat, leaves the puller in the open
+    const canopy = (grow, v0, v1) => (u, v) => { const [x, y] = outline(u, grow), k = v0 + (v1 - v0) * v; return [x, y + Math.sin(u * Math.PI) * k * 0.1, 1.03 - k * reach(1 - u) - Math.sin(u * Math.PI) * k * 0.06]; };
     b.sheet(canopy(0.006, 0, 1), 34, 6, inner); // lining
     [[0, 0.36], [0.64, 1]].forEach(([a, z]) => b.sheet((u, v) => canopy(0.018, 0, 0.92)(a + (z - a) * (a ? 1 - v : v), a ? 1 - u : u), 10, 8, 'canopy'));
     b.sheet((u, v) => canopy(0.018, 0, 0.92)(0.36 + 0.28 * u, v), 12, 6, red);
@@ -160,13 +172,19 @@ export class DeshiRickshaw extends DeshiVehicle {
     c.rod([0.3, 1.36, 0.33], [0.3, 1.56, 0.3], 0.006, green); c.ball(0.035, red, 0.3, 1.58, 0.3);
 
     // Puller: torso baked, legs driven by the pedals
-    const skin = paint(0x7d4c2c, 'matte'), lungi = paint(0x3d6fa8, 'cloth');
-    b.person(0, HIP[0] - 0.06, HIP[1], { legs: false, sit: true, top: 0xe6dcc4, skin: 0x7d4c2c, lean: 0.2, scarf: 0xd8432f, hands: [[-0.29, 0.21, -0.4], [0.29, 0.21, -0.4]] });
-    b.limb([-0.05, HIP[0] - 0.02, HIP[1]], [0.05, HIP[0] - 0.02, HIP[1]], 0.13, lungi);
+    const skin = paint(0x7d4c2c, 'matte');
+    const man = b.person(0, HIP[0] - 0.06, HIP[1], { legs: false, sit: true, top: 0xf6f6f2, skin: 0x7d4c2c, lean: 0, hands: [[-0.29, 0.22, -0.4], [0.29, 0.22, -0.4]] });
+    { // gamcha: round the neck, one end down the chest, the other down his back
+      const p = b.in(man), over = (y) => (y < 0.46 ? 1 : Math.sqrt(Math.max(0, 1 - Math.pow((y - 0.46) / 0.165, 2)))), wave = (u, v) => Math.sin(u * 7 + v * 5) * 0.006;
+      p.sheet((u, v) => { const a = u * Math.PI * 2, y = 0.545 + v * 0.085 - 0.03 * Math.sin(a) * (1 - v); return [Math.cos(a) * (0.125 - v * 0.045), y, Math.sin(a) * (0.11 - v * 0.03) + wave(u * 3, v)]; }, 20, 4, 'gamcha');
+      [[-1, 1], [1, -1]].forEach(([s, f]) => p.sheet((u, v) => { const y = (f > 0 ? 0.06 : 0.14) + v * (0.59 - (f > 0 ? 0.06 : 0.14)); return [s * (0.035 + u * (0.13 - 0.03 * v)), y, f * (0.092 * over(y) + 0.034) + wave(u, v)]; }, 6, 10, 'gamcha'));
+    }
     const limb = (r, len, mat) => { const g = new THREE.Group(); b.g.add(g); b.in(g).limb([0, 0, 0], [0, len, 0], r, mat); this.dynamic.push(g); return g; };
     this.crank = new THREE.Group(); this.crank.position.set(0, ...CRANK); b.g.add(this.crank); this.dynamic.push(this.crank);
     const k = b.in(this.crank);
-    [-1, 1].forEach((s) => { k.rod([s * 0.09, 0, 0], [s * 0.09, 0, s * 0.15], 0.012, chrome); k.box(0.1, 0.025, 0.09, black, s * 0.14, 0, s * 0.15); this.legs.push({ s, thigh: limb(0.075, THIGH, lungi), shin: limb(0.047, SHIN, skin) }); });
+    [-1, 1].forEach((s) => { k.rod([s * 0.09, 0, 0], [s * 0.09, 0, s * 0.15], 0.012, chrome); k.box(0.1, 0.025, 0.09, black, s * 0.14, 0, s * 0.15); this.legs.push({ s, thigh: limb(0.066, THIGH, skin), shin: limb(0.047, SHIN, skin) }); });
+    this.skirt = b.sheet((u, v) => [u, v, 0], 28, 12, 'lungi'); // lungi, draped over both legs in poseLegs
+    this.dynamic.push(this.skirt);
     this.poseLegs(0.6);
 
     this.addLamps([new THREE.SphereGeometry(0.045, 10, 8).translate(0, 1.13, -1.42)], [-0.42, 0.42].map((x) => new THREE.BoxGeometry(0.075, 0.06, 0.02).translate(x, 0.645, 1.0)));
@@ -177,15 +195,39 @@ export class DeshiRickshaw extends DeshiVehicle {
   poseLegs(angle) {
     this.crank.rotation.x = angle;
     const up = DeshiRickshaw._up, d = DeshiRickshaw._dir;
+    const knees = [];
     this.legs.forEach(({ s, thigh, shin }) => {
       const py = CRANK[0] - Math.sin(angle) * 0.15 * s + 0.05, pz = CRANK[1] + Math.cos(angle) * 0.15 * s + 0.02;
       const dy = py - HIP[0], dz = pz - HIP[1], len = Math.min(THIGH + SHIN - 0.002, Math.hypot(dy, dz));
       const base = Math.atan2(dz, dy), bend = Math.acos((THIGH * THIGH + len * len - SHIN * SHIN) / (2 * THIGH * len));
       const a = base + bend, ky = HIP[0] + Math.cos(a) * THIGH, kz = HIP[1] + Math.sin(a) * THIGH;
       const [y, z, y2, z2] = kz < HIP[1] ? [ky, kz, py, pz] : [HIP[0] + Math.cos(base - bend) * THIGH, HIP[1] + Math.sin(base - bend) * THIGH, py, pz];
+      knees.push([y, z, y2, z2]); // left, right
       thigh.position.set(s * 0.09, HIP[0], HIP[1]); thigh.quaternion.setFromUnitVectors(up, d.set(0.03 * s, y - HIP[0], z - HIP[1]).normalize());
       shin.position.set(s * 0.105, y, z); shin.quaternion.setFromUnitVectors(up, d.set(0.03 * s, y2 - y, z2 - z).normalize());
     });
+    this.drape(knees);
+  }
+
+  // Loft the cloth from the waist along both thighs to a loose hem just below the knees
+  drape([L, R]) {
+    const geo = this.skirt.geometry, P = geo.attributes.position, nu = geo.parameters.widthSegments, nv = geo.parameters.heightSegments;
+    let i = 0;
+    const along = ([ky, kz, fy, fz], v) => { // path point and direction
+      if (v < 0.74) { const t = v / 0.74; return [HIP[0] + 0.05 + (ky - HIP[0] - 0.05) * t, HIP[1] + (kz - HIP[1]) * t, ky - HIP[0], kz - HIP[1]]; }
+      const t = (v - 0.74) / 0.26 * 0.42; return [ky + (fy - ky) * t, kz + (fz - kz) * t, fy - ky, fz - kz];
+    };
+    for (let r = 0; r <= nv; r++) {
+      const v = r / nv, a = along(L, v), b = along(R, v), w = 0.17 + 0.05 * v, t = 0.125 - 0.02 * v + 0.05 * Math.max(0, v - 0.74);
+      for (let c = 0; c <= nu; c++) {
+        const [x, q] = ring((c / nu) * Math.PI * 2), k = 0.5 + 0.5 * Math.sin(Math.max(-1, Math.min(1, x * 1.25)) * Math.PI / 2), m = a.map((n, j) => n + (b[j] - n) * k), len = Math.hypot(m[2], m[3]) || 1;
+        const fold = 1 + 0.05 * v * Math.sin((c / nu) * Math.PI * 18);
+        // Early on the ring is level (waist), then it turns square to the leg
+        const h = Math.min(1, v * 3), ny = (-m[3] / len) * h, nz = (m[2] / len) * h - (1 - h);
+        P.setXYZ(i++, x * w * fold, m[0] + ny * q * t, m[1] + nz * q * t);
+      }
+    }
+    P.needsUpdate = true; geo.computeVertexNormals();
   }
 
   animate(speed) {

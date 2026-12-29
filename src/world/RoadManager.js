@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { BangladeshProps } from './BangladeshProps.js';
 import { createUdyan, createTurnPost } from './Roadside.js';
+import { Railway, createRailBridge } from './Railway.js';
 import { RoadPlanner, ZONES, LANDMARKS, mulberry } from './RoadPlanner.js';
 import { buildKinds, InstanceField } from './SceneryKinds.js';
 import { createRoadMaterial, createTerrainMaterial, createWaterMaterial } from '../render/GroundMaterials.js';
@@ -50,6 +51,7 @@ export class RoadManager {
     this.field = new InstanceField(scene, kinds, this.slots, tier, REFLECT_LAYER);
     this.buildLandmarks();
     this.buildChunks();
+    this.railway = new Railway(scene, this.planner, this.slots, tier);
 
     this.water = new THREE.Mesh(new THREE.PlaneGeometry(520, 560, 10, 34).rotateX(-Math.PI / 2), this.waterMat);
     this.water.frustumCulled = false;
@@ -111,7 +113,7 @@ export class RoadManager {
         at(g, p.createHighwaySignGantry(CONFIG.ROAD_WIDTH), 0, -20);
         at(g, p.createPoliceCheckpost(1, CONFIG.ROAD_WIDTH), 0, -6);
       },
-      bridge: (g, p) => g.add(p.createBangladeshiRiverBridge(CONFIG.ROAD_WIDTH, LEN))
+      bridge: (g, p) => { g.add(p.createBangladeshiRiverBridge(CONFIG.ROAD_WIDTH, LEN)); at(g, createRailBridge(), 30, 0); }
     };
     this.landmarks = {};
     Object.entries(defs).forEach(([name, make]) => {
@@ -177,6 +179,10 @@ export class RoadManager {
     let h = base + hill * smooth(ax, 15, 75) * (2 + 15 * Math.pow(valueNoise(x * 0.021 + 40, wz * 0.019), 1.5) + 2.5 * valueNoise(x * 0.07, wz * 0.07));
     h += (valueNoise(x * 0.13, wz * 0.13) - 0.5) * 0.25;
     h = lerp(h, -0.06, flat) * rise - 0.02 - smooth(ax, 6.5, 11) * 0.05 * (1 - flat);
+    if (side > 0 && ax > 14) { // level ground under the railway embankment
+      const off = Math.abs(ax - this.railway.x(-wz));
+      h = lerp(Math.min(h, -0.1), h, smooth(off, 13, 26));
+    }
     if (plan.bridge) h = lerp(-3.6, h, smooth(Math.abs(zl), 20, 27.5));
     return h;
   }
@@ -223,6 +229,7 @@ export class RoadManager {
     const z0 = -n * LEN, r = (a, b) => a + rng() * (b - a);
     const blocked = (x, zl, pad = 1.5) => {
       const s = x < 0 ? -1 : 1, ax = Math.abs(x);
+      if (s > 0 && x > 18 && Math.abs(x - this.railway.x(-z0 - zl)) < 4.6 + pad) return true;
       return plan.blocks.some((b) => b.side === s && zl > b.z0 - pad && zl < b.z1 + pad && ax < b.x + pad);
     };
     const put = (name, x, zl, rot = r(0, 6.28), scale = 1, tint = 1, pad = 1.5, sy) => {
@@ -308,7 +315,7 @@ export class RoadManager {
             const zl = -22.5 + i * 15 + r(-1, 1);
             if (rng() < 0.88) put(['shopA', 'shopB', 'shopC', 'shopD'][Math.floor(rng() * 4)], side * r(12.3, 13.4), zl, facing(side), 1, [r(0.82, 1.1), r(0.82, 1.08), r(0.8, 1.06)], 6);
           }
-          if (rng() < 0.7) put('towerA', side * r(27, 34), r(-20, 20), facing(side), 1, [r(0.75, 1.1), r(0.75, 1.05), r(0.7, 1.02)], 8);
+          if (rng() < 0.7) put('towerA', side * (side > 0 ? r(44, 52) : r(27, 34)), r(-20, 20), facing(side), 1, [r(0.75, 1.1), r(0.75, 1.05), r(0.7, 1.02)], 8);
         });
         scatter(3, 'treeA', 22, 48, 0.9, 1.3); scatter(2, 'treeB', 30, 60); scatter(2, 'palmA', 20, 40); scatter(3, 'bush', 20, 34);
         people(15, 7.6, 11.4); parked(5); grass('grass', 0.15, 16, 30);
@@ -320,7 +327,7 @@ export class RoadManager {
             const t = ['towerA', 'towerB', 'towerC'][Math.floor(rng() * 3)];
             put(t, side * r(14, 16), -20 + i * 20, facing(side), 1, [r(0.7, 1.1), r(0.72, 1.05), r(0.68, 1.05)], 8, r(0.85, 1.25));
           }
-          for (let i = 0; i < 2; i++) put(['towerB', 'towerC'][i], side * r(36, 58), -14 + i * 28 + r(-4, 4), facing(side), 1.1, r(0.6, 0.95), 8, r(1.1, 1.9));
+          for (let i = 0; i < 2; i++) put(['towerB', 'towerC'][i], side * (side > 0 ? r(44, 60) : r(36, 58)), -14 + i * 28 + r(-4, 4), facing(side), 1.1, r(0.6, 0.95), 8, r(1.1, 1.9));
         });
         for (let i = 0; i < 4; i++) put('treeA', (i % 2 ? 1 : -1) * 10.6, -24 + i * 15, undefined, r(0.55, 0.75), r(0.9, 1.1), 2);
         people(12, 7.6, 11); parked(3);
@@ -358,6 +365,7 @@ export class RoadManager {
     chunk.group.position.z = -n * LEN;
     this.fillTerrain(chunk, n);
     this.fillRoad(chunk, n);
+    this.railway.fill(slot, n);
     this.fillScenery(slot, n);
     this.planner.get(n).landmarks.forEach((name) => {
       const l = this.landmarks[name];
@@ -377,6 +385,7 @@ export class RoadManager {
     // At most one chunk per frame keeps streaming invisible
     if (this.head < here + this.slots - 2) this.build(++this.head);
     this.field.focus(-playerZ > (here - 0.5) * LEN + 16 ? here : here - 1, here);
+    this.railway.update(playerZ, time, here - 1, this.head, this.nextCorner(playerZ));
     Object.values(this.landmarks).forEach((l) => {
       if (l.chunk === null) return;
       const ahead = playerZ + l.chunk * LEN;
@@ -423,6 +432,7 @@ export class RoadManager {
     this.head = -2;
     this.field.focus(-1, 0);
     while (this.head < this.slots - 2) this.build(++this.head);
+    this.railway.reset();
   }
 }
 

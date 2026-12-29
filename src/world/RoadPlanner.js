@@ -62,6 +62,7 @@ export class RoadPlanner {
     this.bridgeIn = 11 + Math.floor(this.rng() * 3);
     this.bigIn = 6;
     this.turnIn = 3;
+    this.stages = [];  // chunks with the big park on the right: the railway swings round it
     this.turns = [];   // { d0, d1, k, sharp } in metres travelled
     this.turnEnd = 90; // where the last corner straightens out
     this.heading = 0;
@@ -100,6 +101,7 @@ export class RoadPlanner {
     const add = (name) => {
       p.landmarks.push(name);
       this.last[name] = n;
+      if (name === 'stage') this.stages.push(n);
       this.block(p, name, 0);
       // Wide landmarks also reserve the neighbouring chunks
       const L = LANDMARKS[name];
@@ -135,7 +137,7 @@ export class RoadPlanner {
       const L = LANDMARKS[name];
       return L.zones.includes(this.zone) && n - (this.last[name] ?? -999) >= L.gap * gapScale && !p.blocks.some((b) => b.side === L.side && b.z0 < L.z[1] && b.z1 > L.z[0]);
     };
-    if (this.bigIn <= 0 && this.bridgeIn > 3) {
+    if (this.bigIn <= 0 && this.bridgeIn > 5 && n - (this.last.bridge ?? -99) > 5) {
       const opts = this.last.stage === undefined && !p.blocks.length ? ['stage'] : BIG.filter((b) => free(b) && !(prev && prev.blocks.length && LANDMARKS[b].z[0] < -30));
       if (opts.length) {
         const b = opts[Math.floor(r() * opts.length)];

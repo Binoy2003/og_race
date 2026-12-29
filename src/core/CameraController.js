@@ -116,15 +116,6 @@ export class CameraController {
     this.currentLook.y += (targetLookY - this.currentLook.y) * lerpY;
     this.currentLook.z = targetLookZ;
 
-    // 4. Subtle diesel engine vibration
-    let rumbleX = 0;
-    let rumbleY = 0;
-    if (speedKmh > 70) {
-      const rumbleAmt = (speedKmh / 280) * 0.03;
-      rumbleX = (Math.random() - 0.5) * rumbleAmt;
-      rumbleY = (Math.random() - 0.5) * rumbleAmt;
-    }
-
     // 5. Collision Impact Shake
     let shakeX = 0;
     let shakeY = 0;
@@ -140,14 +131,14 @@ export class CameraController {
 
     // Apply final matrix
     this.camera.position.set(
-      this.currentPos.x + rumbleX + shakeX,
-      this.currentPos.y + rumbleY + shakeY,
+      this.currentPos.x + shakeX,
+      this.currentPos.y + shakeY,
       this.currentPos.z + shakeZ
     );
 
     this.camera.lookAt(
-      this.currentLook.x + rumbleX * 0.5 + this.turn * 210,
-      this.currentLook.y + rumbleY * 0.5,
+      this.currentLook.x + this.turn * 210,
+      this.currentLook.y,
       this.currentLook.z
     );
     this.camera.rotateZ(-this.turn * Math.min(1, speedKmh / 110) * 4.2); // lean into the corner

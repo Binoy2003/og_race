@@ -14,20 +14,20 @@ const C = (hex) => new THREE.Color(hex);
 // az: degrees right of straight ahead, el: elevation
 const PRESETS = {
   golden: { az: 24, el: 24, sun: C(0xffd9a0), sunI: 4.4, zenith: C(0x2a72c4), horizon: C(0xdfe0d0), glow: C(0xffd092), ground: C(0x54513a),
-    fog: C(0xcfd4cc), fogD: 0.0021, hemiI: 1.6, env: 1.05, wet: 0.12, night: 0.12, cloud: 0.45,
-    bloom: 0.5, rays: 0.45, haze: 0.012, mist: 0.0, exposure: 1.16, tint: C(0xfffaf0), shadow: C(0xe9efff), sat: 1.18, contrast: 0.38 },
+    fog: C(0xcfd4cc), fogD: 0.00130, hemiI: 1.6, env: 1.05, wet: 0.12, night: 0.12, cloud: 0.45,
+    bloom: 0.5, rays: 0.45, haze: 0.006, mist: 0.0, exposure: 1.16, tint: C(0xfffaf0), shadow: C(0xe9efff), sat: 1.18, contrast: 0.38 },
   day: { az: 38, el: 40, sun: C(0xfff1d8), sunI: 5.0, zenith: C(0x1f63bd), horizon: C(0xb5d3e6), glow: C(0xfff0cf), ground: C(0x59624a),
-    fog: C(0xb4cbd6), fogD: 0.0020, hemiI: 1.75, env: 1.0, wet: 0.04, night: 0, cloud: 0.5,
-    bloom: 0.35, rays: 0.2, haze: 0.012, mist: 0.0, exposure: 1.2, tint: C(0xfffdf6), shadow: C(0xf0f4ff), sat: 1.2, contrast: 0.40 },
+    fog: C(0xb4cbd6), fogD: 0.00124, hemiI: 1.75, env: 1.0, wet: 0.04, night: 0, cloud: 0.5,
+    bloom: 0.35, rays: 0.2, haze: 0.006, mist: 0.0, exposure: 1.2, tint: C(0xfffdf6), shadow: C(0xf0f4ff), sat: 1.2, contrast: 0.40 },
   dusk: { az: 10, el: 11, sun: C(0xff9a60), sunI: 3.2, zenith: C(0x2c3a72), horizon: C(0xd99a80), glow: C(0xff8348), ground: C(0x3a3034),
-    fog: C(0xa58690), fogD: 0.0021, hemiI: 1.6, env: 1.0, wet: 0.18, night: 0.75, cloud: 0.55,
-    bloom: 0.75, rays: 0.5, haze: 0.012, mist: 0.0, exposure: 1.2, tint: C(0xfff0e6), shadow: C(0xe6e4ff), sat: 1.16, contrast: 0.36 },
+    fog: C(0xa58690), fogD: 0.00130, hemiI: 1.6, env: 1.0, wet: 0.18, night: 0.75, cloud: 0.55,
+    bloom: 0.75, rays: 0.5, haze: 0.006, mist: 0.0, exposure: 1.2, tint: C(0xfff0e6), shadow: C(0xe6e4ff), sat: 1.16, contrast: 0.36 },
   night: { az: -22, el: 32, sun: C(0x9db8ff), sunI: 0.75, zenith: C(0x070d22), horizon: C(0x243253), glow: C(0x3b4c78), ground: C(0x10131a),
-    fog: C(0x1d2943), fogD: 0.0024, hemiI: 4.4, env: 1.7, wet: 0.24, night: 1, cloud: 0.35,
+    fog: C(0x1d2943), fogD: 0.00149, hemiI: 4.4, env: 1.7, wet: 0.24, night: 1, cloud: 0.35,
     bloom: 0.95, rays: 0.12, haze: 0.02, mist: 0.0, exposure: 2.2, tint: C(0xfffaf2), shadow: C(0xdbe6ff), sat: 1.10, contrast: 0.30 },
   dawn: { az: 32, el: 16, sun: C(0xffc58c), sunI: 3.0, zenith: C(0x4f82b8), horizon: C(0xf0cdb4), glow: C(0xffc18a), ground: C(0x4a4c42),
-    fog: C(0xd5c6bb), fogD: 0.0021, hemiI: 1.6, env: 1.0, wet: 0.16, night: 0.3, cloud: 0.4,
-    bloom: 0.5, rays: 0.5, haze: 0.012, mist: 0.0, exposure: 1.18, tint: C(0xfff5ee), shadow: C(0xe6efff), sat: 1.12, contrast: 0.36 }
+    fog: C(0xd5c6bb), fogD: 0.00130, hemiI: 1.6, env: 1.0, wet: 0.16, night: 0.3, cloud: 0.4,
+    bloom: 0.5, rays: 0.5, haze: 0.006, mist: 0.0, exposure: 1.18, tint: C(0xfff5ee), shadow: C(0xe6efff), sat: 1.12, contrast: 0.36 }
 };
 const CYCLE = ['day', 'golden', 'dusk', 'night', 'dawn', 'day', 'golden', 'day', 'dusk', 'night', 'dawn'];
 const HOLD = 620;   // metres per mood

@@ -9,22 +9,22 @@ import { isMobileDevice } from '../config.js';
 
 export const TIERS = {
   low: {
-    name: 'low', maxPixels: 0.62e6, samples: 0, shadowSize: 1024, propShadows: false,
+    name: 'low', maxPixels: 0.95e6, samples: 0, shadowSize: 1024, propShadows: false,
     reflection: 0.25, reflectScenery: false, reflectEvery: 2,
     bloomLevels: 4, rayScale: 0.25, raySamples: 12,
-    grass: 40, scatter: 0.6, clearcoat: false, texSize: 256, anisotropy: 4, traffic: 20
+    grass: 40, scatter: 0.6, clearcoat: false, texSize: 512, anisotropy: 8, traffic: 20
   },
   medium: {
-    name: 'medium', maxPixels: 1.25e6, samples: 4, shadowSize: 1024, propShadows: false,
+    name: 'medium', maxPixels: 2.1e6, samples: 4, shadowSize: 1024, propShadows: false,
     reflection: 0.3, reflectScenery: true, reflectEvery: 2,
     bloomLevels: 5, rayScale: 0.25, raySamples: 18,
-    grass: 130, scatter: 0.85, clearcoat: false, texSize: 512, anisotropy: 8, traffic: 26
+    grass: 130, scatter: 0.85, clearcoat: false, texSize: 512, anisotropy: 16, traffic: 26
   },
   high: {
-    name: 'high', maxPixels: 2.8e6, samples: 4, shadowSize: 2048, propShadows: true,
+    name: 'high', maxPixels: 3.7e6, samples: 4, shadowSize: 2048, propShadows: true,
     reflection: 0.5, reflectScenery: true, reflectEvery: 1,
     bloomLevels: 6, rayScale: 0.5, raySamples: 30,
-    grass: 320, scatter: 1, clearcoat: true, texSize: 1024, anisotropy: 8, traffic: 32
+    grass: 320, scatter: 1, clearcoat: true, texSize: 1024, anisotropy: 16, traffic: 32
   }
 };
 
@@ -48,7 +48,7 @@ function detectTier(renderer) {
   const cores = navigator.hardwareConcurrency || 4;
 
   if (software || weakMobile || memory <= 3 || cores <= 2) return 'low';
-  if (integrated) startScale = 0.85; // begin smooth, sharpen if there is headroom
+  if (integrated) startScale = 0.9; // begin smooth, sharpen if there is headroom
   if (isMobileDevice() || integrated || memory <= 4) return 'medium';
   return 'high';
 }
@@ -95,10 +95,12 @@ export class Quality {
 
     if (fps < 50) {
       this._good = 0;
-      if (this.scale > 0.6) {
-        this.scale = Math.max(0.55, this.scale - (fps < 32 ? 0.2 : 0.1));
-      } else if (fps < 42 && this.trimLevel < 3) {
+      if (this.scale > 0.7) {
+        this.scale = Math.max(0.7, this.scale - (fps < 32 ? 0.2 : 0.1));
+      } else if (this.trimLevel < 3) {
         this.trimLevel++;
+      } else if (fps < 40 && this.scale > 0.56) { // last resort: a softer picture
+        this.scale = Math.max(0.55, this.scale - 0.1);
       } else return;
       this._grace = 0.6;
       if (this.onChange) this.onChange(this);

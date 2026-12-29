@@ -74,7 +74,7 @@ void main(){
   vec3 c = cur(vec2(0.0)), n = cur(vec2(0.0, 1.0)), s = cur(vec2(0.0, -1.0)), e = cur(vec2(1.0, 0.0)), w = cur(vec2(-1.0, 0.0));
   vec3 a = cur(vec2(1.0, 1.0)), b = cur(vec2(-1.0, 1.0)), g = cur(vec2(1.0, -1.0)), h = cur(vec2(-1.0, -1.0));
   vec3 m = (c + n + s + e + w + a + b + g + h) / 9.0, q = (c*c + n*n + s*s + e*e + w*w + a*a + b*b + g*g + h*h) / 9.0;
-  vec3 dev = sqrt(max(q - m * m, 0.0)) * 1.25;
+  vec3 dev = sqrt(max(q - m * m, 0.0)) * 0.9;
   float d = texture2D(tDepth, vUv).r;
   vec2 o = uTexel * 1.5; // nearest surface nearby, so silhouettes keep their own motion
   d = min(d, min(min(texture2D(tDepth, vUv + o).r, texture2D(tDepth, vUv - o).r), min(texture2D(tDepth, vUv + vec2(o.x, -o.y)).r, texture2D(tDepth, vUv + vec2(-o.x, o.y)).r)));
@@ -86,7 +86,7 @@ void main(){
   vec3 old = hist(pu); old /= 1.0 + mx(old);
   vec3 lo = min(m - dev, c), hi = max(m + dev, c), kept = clamp(old, lo, hi);
   float speed = length((pu - vUv) / uTexel);
-  float mix1 = mix(uBlend, uBlend * 2.2, clamp(speed / 24.0, 0.0, 1.0));
+  float mix1 = mix(uBlend, 0.42, clamp(speed / 20.0, 0.0, 1.0));
   vec3 r = mix(c, kept, off * (1.0 - mix1));
   gl_FragColor = vec4(min(r / max(1.0 - mx(r), 0.015), vec3(60.0)), 1.0);
 }`;
@@ -119,12 +119,10 @@ void main(){
     c = clamp((c - (n + s + e + w) * k) / (1.0 - 4.0 * k), 0.0, 0.985);
     c /= 1.0 - mx3(c);
   }
-  if (uBoost > 0.01){ // radial speed blur + lens fringing while boosting
-    vec2 st = toC * r2 * uBoost * 0.10;
+  if (uBoost > 0.01){ // a hint of speed blur at the very edges while boosting
+    vec2 st = toC * r2 * uBoost * 0.022;
     for (int i = 1; i < 6; i++) c += texture2D(tScene, vUv - st * float(i)).rgb;
     c /= 6.0;
-    c.r = mix(c.r, texture2D(tScene, vUv - st * 1.5).r, 0.5);
-    c.b = mix(c.b, texture2D(tScene, vUv + st * 1.5).b, 0.5);
   }
 
   // Volumetric medium: distance haze lit by the sun, plus mist hugging the ground
@@ -229,7 +227,8 @@ export class PostFX {
     camera.updateMatrixWorld();
     this._base.copy(camera.projectionMatrix); this._baseInv.copy(camera.projectionMatrixInverse);
     const i = (this.frame % 8) + 1, p = camera.projectionMatrix.elements;
-    p[8] += (halton(i, 2) * 2) / this.w; p[9] += (halton(i, 3) * 2) / this.h;
+    const a = this.tier.samples ? 1 : 2; // multisampled edges need less
+    p[8] += (halton(i, 2) * a) / this.w; p[9] += (halton(i, 3) * a) / this.h;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   }
 
@@ -246,7 +245,7 @@ export class PostFX {
       t.uPrev.value.multiply(this._m);
     }
     t.uCar.value.set(car.x, 0, car.z); t.uCarMove.value.copy(car).sub(this._car);
-    t.uBlend.value = this.fresh ? 1 : 0.09;
+    t.uBlend.value = this.fresh ? 1 : 0.2;
     t.tCur.value = this.scene.texture; t.tDepth.value = this.scene.depthTexture; t.tHist.value = this.hist[1].texture;
     t.uTexel.value.set(1 / this.w, 1 / this.h);
     this.pass(this.taa, this.hist[0]);
