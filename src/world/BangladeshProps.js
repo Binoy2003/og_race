@@ -5503,7 +5503,7 @@ export class BangladeshProps {
     // A. Main Central Shikhara (মূল বড় রত্ন চূড়া)
     const mainShikharaGeo = new THREE.ConeGeometry(3.8, 10.5, 12);
     const mainShikhara = new THREE.Mesh(mainShikharaGeo, this.templeShikharaMat);
-    mainShikhara.position.set(0, 14.6 + 5.25, 0);
+    mainShikhara.position.set(0, 12.5 + 5.25, 0);
     this.applyShadow(mainShikhara);
     complex.add(mainShikhara);
 
@@ -5512,7 +5512,7 @@ export class BangladeshProps {
       new THREE.CylinderGeometry(0.12, 0.45, 2.6, 8),
       this.templeBrassMat
     );
-    mainKalasa.position.set(0, 26.2, 0);
+    mainKalasa.position.set(0, 24.1, 0);
     complex.add(mainKalasa);
 
     const trishul = new THREE.Mesh(

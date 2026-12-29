@@ -17,6 +17,15 @@ import { TrafficManager } from './world/TrafficManager.js';
 import { ParticleSystem } from './effects/ParticleSystem.js';
 import { SpeedLines } from './effects/SpeedLines.js';
 import { UIManager } from './ui/UIManager.js';
+import { Quality } from './render/Quality.js';
+import { PostFX } from './render/PostFX.js';
+import { PlanarReflection } from './render/Reflection.js';
+import { createTextures } from './render/Textures.js';
+import { configureBake } from './render/bake.js';
+import { installWorldCurve } from './render/worldShader.js';
+import { upgradeVehicle } from './models/VehicleUpgrade.js';
+
+const staticModel = (v) => { v.exhaustFires.forEach((f) => { f.visible = false; }); return v.group; };
 
 class BangladeshTruckGame {
   constructor() {
@@ -39,31 +48,37 @@ class BangladeshTruckGame {
 
     this.isMobile = isMobileDevice();
 
+    // Anti-aliasing happens in the HDR target; the canvas itself only shows the final image
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isMobile, // Disable MSAA on mobile for huge fillrate saving
+      antialias: false,
       powerPreference: 'high-performance',
-      precision: this.isMobile ? 'mediump' : 'highp',
+      precision: 'highp',
       stencil: false,
-      depth: true
+      depth: false
     });
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-
-    // Dynamic DPR clamping: 1.35 on mobile (crystal-clear on AMOLED/Retina, 50%+ less fragment load), 2.0 on desktop
-    const initialDpr = this.isMobile
-      ? Math.min(window.devicePixelRatio, 1.35)
-      : Math.min(window.devicePixelRatio, 2.0);
-    this.renderer.setPixelRatio(initialDpr);
-
-    this.renderer.shadowMap.enabled = true;
-    // Fast 1-tap hardware PCF on mobile; multi-tap PCFSoft on desktop
-    this.renderer.shadowMap.type = this.isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMapping = THREE.NoToneMapping; // done in PostFX, after bloom
+    this.renderer.info.autoReset = false;
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => window.location.reload());
     this.container.appendChild(this.renderer.domElement);
 
-    // 3. Rural Bangladesh World Entities
-    this.environment = new Environment(this.scene);
-    this.roadManager = new RoadManager(this.scene);
+    this.quality = new Quality(this.renderer);
+    const tier = this.quality.tier;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = tier.name === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+
+    installWorldCurve();
+    const textures = createTextures(this.renderer, tier.texSize, tier.anisotropy);
+    configureBake(textures, tier.clearcoat);
+    this.postFX = new PostFX(this.renderer, tier);
+    this.reflection = new PlanarReflection(this.renderer, tier);
+    this.quality.onChange = () => this.applyQuality();
+
+    // 3. World: sky & weather, then the endless highway
+    this.environment = new Environment(this.scene, this.renderer, textures, tier);
+    this.roadManager = new RoadManager(this.scene, {
+      textures, reflection: this.reflection, tier,
+      vehicleProtos: { rickshaw: staticModel(new DeshiRickshaw()), cng: staticModel(new DeshiCNG()) }
+    });
 
     // 4. Authentic Bangladeshi Player Vehicles (Truck, Rickshaw, CNG)
     this.vehicles = {
@@ -73,6 +88,7 @@ class BangladeshTruckGame {
     };
 
     Object.values(this.vehicles).forEach((v) => {
+      upgradeVehicle(v);
       this.scene.add(v.group);
       v.group.visible = false;
     });
@@ -89,7 +105,7 @@ class BangladeshTruckGame {
     this.soundManager.setVehicleType(this.currentVehicleType);
     this.uiManager.setSelectedVehicle(this.currentVehicleType);
 
-    this.trafficManager = new TrafficManager(this.scene);
+    this.trafficManager = new TrafficManager(this.scene, tier.traffic);
     this.particleSystem = new ParticleSystem(this.scene);
     this.speedLines = new SpeedLines(this.scene);
     this.cameraController = new CameraController(this.camera);
@@ -105,8 +121,35 @@ class BangladeshTruckGame {
     this._leftRearPos = new THREE.Vector3();
     this._rightRearPos = new THREE.Vector3();
 
+    this.boostFx = 0;
+    this._bend = { x: 0, y: 0 };
     this.bindEvents();
+    this.resize();
     this.initGame();
+  }
+
+  // Internal resolution follows the quality budget; the canvas always fills the screen
+  resize() {
+    const width = window.innerWidth, height = window.innerHeight;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    const [w, h] = this.quality.renderSize(width, height);
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    this.postFX.setSize(w, h);
+    this.reflection.setSize(w, h);
+  }
+
+  // Called when the frame rate stays low: drop extras the player notices least
+  applyQuality() {
+    const t = this.quality.trimLevel;
+    if (t >= 1) this.reflection.every = 2;
+    if (t >= 2) {
+      this.postFX.raysOn = false;
+      ['grass', 'paddy', 'mustard'].forEach((k) => this.roadManager.field.kinds[k].meshes.forEach((m) => { m.visible = false; }));
+    }
+    if (t >= 3) this.reflection.camera.layers.set(2); // sky-only fallback: nothing extra is drawn
+    this.resize();
   }
 
   setVehicle(type) {
@@ -136,18 +179,7 @@ class BangladeshTruckGame {
 
   bindEvents() {
     // Dynamic Window Resize & Mobile Orientation Handling
-    const handleResize = () => {
-      const width = window.innerWidth;
-      const height = window.innerHeight;
-      this.camera.aspect = width / height;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(width, height);
-      this.isMobile = isMobileDevice();
-      const dpr = this.isMobile
-        ? Math.min(window.devicePixelRatio, 1.35)
-        : Math.min(window.devicePixelRatio, 2.0);
-      this.renderer.setPixelRatio(dpr);
-    };
+    const handleResize = () => this.resize();
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', () => {
       setTimeout(handleResize, 120);
@@ -219,7 +251,7 @@ class BangladeshTruckGame {
     this.soundManager.stopAll();
     this.playerVehicle.reset();
     this.roadManager.reset();
-    this.trafficManager.reset();
+    this.trafficManager.clear();
     this.particleSystem.reset();
     this.uiManager.setScreen(STATES.MENU, this.gameState);
   }
@@ -254,14 +286,37 @@ class BangladeshTruckGame {
     }, 750);
   }
 
+  // sky/weather -> planar reflection -> HDR scene -> post
+  renderFrame(time, delta) {
+    const player = this.playerVehicle, z = player.group.position.z;
+    const playing = this.gameState.state !== STATES.MENU;
+    this.environment.update(player, playing ? -z : 0, time, delta);
+    this.environment.grade(this.postFX);
+
+    const bend = playing ? this.roadManager.bend(z, this._bend) : { x: 0, y: 0 };
+    Environment.setCurve(bend.x, bend.y, z, this.camera.position.z);
+
+    const boosting = this.gameState.state === STATES.PLAYING && this.gameState.isBoosting;
+    this.boostFx += ((boosting ? 1 : 0) - this.boostFx) * Math.min(1, delta * 5);
+    this.postFX.final.uniforms.uBoost.value = this.boostFx;
+
+    this.renderer.info.reset();
+    this.reflection.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(this.postFX.scene);
+    this.renderer.render(this.scene, this.camera);
+    this.postFX.render(this.camera, this.environment.sunDir, time);
+  }
+
   // Master Game Loop
   animate() {
     requestAnimationFrame(this.animate);
 
     const rawDelta = this.clock.getDelta();
-    const delta = Math.min(rawDelta, 0.08);
-    const elapsedTime = this.clock.getElapsedTime();
+    this.quality.sample(rawDelta);
+    this.step(Math.min(rawDelta, 0.08), this.clock.elapsedTime);
+  }
 
+  step(delta, elapsedTime) {
     if (this.gameState.state === STATES.MENU) {
       // Menu showcase orbit around selected Deshi vehicle
       this.menuTime += delta;
@@ -269,8 +324,7 @@ class BangladeshTruckGame {
       this.playerVehicle.update(0, 0, 0, false, false, delta);
 
       // Animate roadside cows, ducks, and environment in menu background
-      this.roadManager.props.update(elapsedTime);
-      this.environment.update(0, elapsedTime);
+      this.roadManager.update(this.playerVehicle.group.position.z, elapsedTime);
     } else if (this.gameState.state === STATES.PLAYING) {
       // 1. Process Boost interaction (Triggered on Spacebar or Mobile Boost button)
       const isBoostingNow = this.gameState.isBoosting;
@@ -320,9 +374,6 @@ class BangladeshTruckGame {
 
       // 4. Update Rural Bangladesh Road, Props, Animals & Infinite Chunks
       this.roadManager.update(this.playerVehicle.group.position.z, elapsedTime);
-
-      // 5. Update Distant Bengali Environment & Birds
-      this.environment.update(this.playerVehicle.group.position.z, elapsedTime);
 
       // 6. Update Traffic Vehicles (including cow-loaded trucks) & Near-Miss Detection
       this.trafficManager.update(
@@ -377,19 +428,18 @@ class BangladeshTruckGame {
         false,
         delta
       );
-      this.roadManager.props.update(elapsedTime);
-      this.environment.update(this.playerVehicle.group.position.z, elapsedTime);
+      this.roadManager.update(this.playerVehicle.group.position.z, elapsedTime);
     }
 
     // Always update active particles
     this.particleSystem.update(delta);
 
-    // Render Scene
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame(elapsedTime, delta);
   }
 }
 
 // Bootstrap game when DOM is loaded
 window.addEventListener('DOMContentLoaded', () => {
-  new BangladeshTruckGame();
+  const game = new BangladeshTruckGame();
+  if (import.meta.env.DEV) window.__game = game;
 });

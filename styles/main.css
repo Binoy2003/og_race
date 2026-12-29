@@ -1374,3 +1374,25 @@ body:not(.game-playing) #mobile-controls {
     border-radius: 26px;
   }
 }
+
+/* ---------------- Touch layout: speedometer sits between the thumbs ----------------
+   BOOST is bottom-left and steering bottom-right, so the gauge moves to the
+   centre whenever touch buttons are on screen. It never overlaps them. */
+@media (max-width: 1024px), (pointer: coarse) {
+  .hud-bottom { justify-content: center; }
+  .hud-bottom > div:first-child { display: none; }
+  .speedo-cluster { align-items: center; padding: 0.55rem 1.1rem; border-radius: 18px; }
+  .speedo-num { font-size: 2.3rem; }
+  .nitro-wrap { width: 130px; margin-top: 0.35rem; }
+  .nitro-header { justify-content: center; }
+  .nitro-header span:last-child { display: none; }
+}
+@media (max-width: 540px) and (orientation: portrait) {
+  .hud-bottom { margin-bottom: 5.4rem; }
+}
+/* Phone held sideways: the gauge goes to the top centre so the vehicle stays visible */
+@media (max-height: 500px) and (orientation: landscape) {
+  .speedo-cluster { position: fixed; top: max(0.6rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 0.3rem 0.9rem; }
+  .speedo-num { font-size: 1.6rem; }
+  .nitro-header { display: none; }
+}

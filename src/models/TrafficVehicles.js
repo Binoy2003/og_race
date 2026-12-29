@@ -5,6 +5,15 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { collapse, setLayer } from '../render/bake.js';
+import { REFLECT_LAYER } from '../render/Reflection.js';
+import { DeshiCNG } from './DeshiCNG.js';
+import { DeshiRickshaw } from './DeshiRickshaw.js';
+
+// Baked models are shared: three colour variants per type, cloned into the pool
+const baked = new Map();
+const VARIANTS = 3;
+const made = {};
 
 export class TrafficVehicle {
   constructor(type = 'sedan') {
@@ -25,11 +34,33 @@ export class TrafficVehicle {
     this.collisionSize = new THREE.Vector3(1.8, 1.4, 4.5);
     this._boxCenter = new THREE.Vector3();
 
-    this.buildModel();
+    const single = type === 'cng' || type === 'rickshaw';
+    made[type] = (made[type] ?? -1) + 1;
+    const key = type + (single ? 0 : made[type] % VARIANTS);
+    if (!baked.has(key)) {
+      this.buildModel();
+      if (this.cowMats) this.cowMats.forEach((m) => { m.userData.organic = true; });
+      collapse(this.group, { usage: 'vehicleTraffic', cluster: 0.045, oneSide: THREE.DoubleSide, bevel: !single });
+      setLayer(this.group, REFLECT_LAYER);
+      baked.set(key, { parts: [...this.group.children], size: this.collisionSize.clone() });
+    } else {
+      const b = baked.get(key);
+      this.collisionSize.copy(b.size);
+      b.parts.forEach((m) => this.group.add(m.clone()));
+    }
+    this.wheels.length = 0; // round wheels are baked in; their spin is not visible
   }
 
   buildModel() {
     switch (this.type) {
+      case 'cng':
+      case 'rickshaw': {
+        const model = this.type === 'cng' ? new DeshiCNG() : new DeshiRickshaw();
+        model.exhaustFires.forEach((f) => { f.visible = false; });
+        this.collisionSize.copy(model.collisionSize);
+        this.group.add(model.group);
+        break;
+      }
       case 'cow_truck':
         this.buildCowLoadedTruck();
         break;
@@ -49,6 +80,12 @@ export class TrafficVehicle {
   }
 
   getVehicleMaterials(bodyColorHex) {
+    const mats = this.createMaterials(bodyColorHex);
+    this.cowMats = [mats.cowFawn, mats.cowWhite, mats.cowBlack];
+    return mats;
+  }
+
+  createMaterials(bodyColorHex) {
     return {
       body: new THREE.MeshStandardMaterial({
         color: bodyColorHex,
@@ -402,6 +439,8 @@ export class TrafficVehicle {
   spawn(laneIndex, zPos, speedKmh) {
     this.lane = laneIndex;
     this.speed = speedKmh;
+    this.currentSpeed = speedKmh; // eased towards speed * pace
+    this.pace = 1; // car-following adjusts this
     this.active = true;
     this.hasBeenOvertaken = false;
     this.isYielding = false;
@@ -451,7 +490,8 @@ export class TrafficVehicle {
   update(playerSpeedKmh, delta) {
     if (!this.active) return;
 
-    const forwardMs = (this.speed * 1000) / 3600;
+    this.currentSpeed += (this.speed * this.pace - this.currentSpeed) * Math.min(1, delta * 1.6);
+    const forwardMs = (this.currentSpeed * 1000) / 3600;
     this.group.position.z -= forwardMs * delta;
 
     // Smooth lane shift when yielding
@@ -465,11 +505,6 @@ export class TrafficVehicle {
       }
     }
 
-    const wheelRotDelta = (forwardMs / 0.45) * delta;
-    this.wheelRotation -= wheelRotDelta;
-    this.wheels.forEach((w) => {
-      w.rotation.x = this.wheelRotation;
-    });
 
     this.updateBoundingBox();
   }

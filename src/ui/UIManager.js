@@ -279,10 +279,10 @@ export class UIManager {
 
         // Global safety: if pointer is released anywhere in window
         window.addEventListener('pointerup', (e) => {
-          deactivate(e.pointerId, e);
+          deactivate(e.pointerId, null); // passive listener: release only
         }, { passive: true });
         window.addEventListener('pointercancel', (e) => {
-          deactivate(e.pointerId, e);
+          deactivate(e.pointerId, null); // passive listener: release only
         }, { passive: true });
       } else {
         // Fallback for older legacy browsers without PointerEvent

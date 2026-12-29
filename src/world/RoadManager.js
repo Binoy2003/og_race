@@ -1,473 +1,393 @@
 // ==========================================
-// SUPRA RUSH - RURAL BANGLADESH HIGHWAY & COUNTRYSIDE
+// OG_RACE - ENDLESS HIGHWAY & COUNTRYSIDE
+// Builds each 60 m chunk from the route plan just before it comes into view:
+// road surface, terrain, instanced scenery and landmark placement.
 // ==========================================
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { BangladeshProps } from './BangladeshProps.js';
+import { RoadPlanner, ZONES, LANDMARKS, mulberry } from './RoadPlanner.js';
+import { buildKinds, InstanceField } from './SceneryKinds.js';
+import { createRoadMaterial, createTerrainMaterial, createWaterMaterial } from '../render/GroundMaterials.js';
+import { collapse } from '../render/bake.js';
+import { REFLECT_LAYER } from '../render/Reflection.js';
+
+const LEN = CONFIG.ROAD_SEGMENT_LENGTH;
+const HALF = CONFIG.ROAD_WIDTH * 0.5;
+const COLS = [6.3, 7.8, 9.4, 11, 13, 16, 20, 26, 34, 45, 60, 80, 110, 160, 240];
+const ROWS = 12;
+const ROAD_ROWS = 12;
+const smooth = THREE.MathUtils.smoothstep;
+const lerp = THREE.MathUtils.lerp;
+
+function valueNoise(x, z) {
+  const h = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const i = Math.floor(x), j = Math.floor(z);
+  let f = x - i, g = z - j;
+  f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g);
+  return lerp(lerp(h(i, j), h(i + 1, j), f), lerp(h(i, j + 1), h(i + 1, j + 1), f), g);
+}
 
 export class RoadManager {
-  constructor(scene) {
+  constructor(scene, { textures, reflection, tier, vehicleProtos }) {
     this.scene = scene;
-    this.segments = [];
-    this.segmentLength = CONFIG.ROAD_SEGMENT_LENGTH;
-    this.segmentCount = CONFIG.ROAD_SEGMENT_COUNT;
-    this.roadWidth = CONFIG.ROAD_WIDTH;
-
-    // Rural Bangladesh 3D Assets Builder
+    this.tier = tier;
+    this.slots = tier.name === 'low' ? 7 : 8;
+    this.planner = new RoadPlanner();
     this.props = new BangladeshProps();
+    this.waterMat = createWaterMaterial(textures);
+    this.props.waterMat = this.waterMat;
+    this.props.riverWaterMat = this.waterMat;
 
-    // Materials
-    this.roadMaterial = null;
-    this.paddyFieldMaterial = null;
-    this.dirtVergeMaterial = null;
-    this.culvertRailingMaterial = null;
+    this.roadMat = createRoadMaterial(textures, reflection);
+    this.terrainMat = createTerrainMaterial(textures);
 
-    this.initMaterials();
-    this.buildSegments();
+    const { kinds, onNight } = buildKinds({ props: this.props, tier, vehicleProtos });
+    this.onNight = onNight;
+    this.field = new InstanceField(scene, kinds, this.slots, tier, REFLECT_LAYER);
+    this.buildLandmarks();
+    this.buildChunks();
+
+    this.water = new THREE.Mesh(new THREE.PlaneGeometry(520, 560, 10, 34).rotateX(-Math.PI / 2), this.waterMat);
+    this.water.frustumCulled = false;
+    this.water.receiveShadow = false;
+    scene.add(this.water);
+    this.reset(1);
   }
 
-  initMaterials() {
-    // 1. Smooth Dark Asphalt Road Texture via Canvas
-    const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 2048;
-    const ctx = canvas.getContext('2d');
-
-    // Smooth dark road surface
-    ctx.fillStyle = '#222329';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Fine texture grain
-    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imgData.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const noise = (Math.random() - 0.5) * 12;
-      data[i] = Math.min(255, Math.max(0, data[i] + noise));
-      data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + noise));
-      data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + noise));
-    }
-    ctx.putImageData(imgData, 0, 0);
-
-    // Subtle lane wheel wear paths
-    const lanes = [canvas.width * 0.23, canvas.width * 0.50, canvas.width * 0.77];
-    ctx.fillStyle = 'rgba(16, 17, 22, 0.22)';
-    lanes.forEach((lx) => {
-      ctx.fillRect(lx - 50, 0, 36, canvas.height);
-      ctx.fillRect(lx + 15, 0, 36, canvas.height);
-    });
-
-    // Solid White Edge Markings
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 14;
-    ctx.beginPath();
-    ctx.moveTo(canvas.width * 0.08, 0);
-    ctx.lineTo(canvas.width * 0.08, canvas.height);
-    ctx.moveTo(canvas.width * 0.92, 0);
-    ctx.lineTo(canvas.width * 0.92, canvas.height);
-    ctx.stroke();
-
-    // Dashed White Lane Divider Lines (separating the 3 driving lanes)
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 12;
-    ctx.setLineDash([120, 140]);
-    ctx.beginPath();
-    ctx.moveTo(canvas.width * 0.36, 0);
-    ctx.lineTo(canvas.width * 0.36, canvas.height);
-    ctx.moveTo(canvas.width * 0.64, 0);
-    ctx.lineTo(canvas.width * 0.64, canvas.height);
-    ctx.stroke();
-
-    const roadTexture = new THREE.CanvasTexture(canvas);
-    roadTexture.wrapS = THREE.RepeatWrapping;
-    roadTexture.wrapT = THREE.RepeatWrapping;
-    roadTexture.repeat.set(1, 1);
-    roadTexture.anisotropy = 8;
-
-    this.roadMaterial = new THREE.MeshStandardMaterial({
-      map: roadTexture,
-      roughness: 0.82,
-      metalness: 0.12,
-      polygonOffset: true,
-      polygonOffsetFactor: -1.0,
-      polygonOffsetUnits: -1.0
-    });
-
-    // 2. Lush Green Paddy Field Texture (Dhan Khet)
-    const paddyCanvas = document.createElement('canvas');
-    paddyCanvas.width = 512;
-    paddyCanvas.height = 512;
-    const pCtx = paddyCanvas.getContext('2d');
-    pCtx.fillStyle = '#2e7d32'; // Vibrant lush paddy green
-    pCtx.fillRect(0, 0, 512, 512);
-
-    // Rice terrace crop rows
-    pCtx.strokeStyle = '#388e3c';
-    pCtx.lineWidth = 8;
-    for (let y = 0; y < 512; y += 24) {
-      pCtx.beginPath();
-      pCtx.moveTo(0, y);
-      pCtx.lineTo(512, y);
-      pCtx.stroke();
-    }
-    // Earthen ridges (Ail)
-    pCtx.strokeStyle = '#6d4c41';
-    pCtx.lineWidth = 14;
-    pCtx.strokeRect(0, 0, 512, 512);
-
-    const paddyTexture = new THREE.CanvasTexture(paddyCanvas);
-    paddyTexture.wrapS = THREE.RepeatWrapping;
-    paddyTexture.wrapT = THREE.RepeatWrapping;
-    paddyTexture.repeat.set(4, 8);
-
-    this.paddyFieldMaterial = new THREE.MeshStandardMaterial({
-      map: paddyTexture,
-      roughness: 0.88,
-      metalness: 0.05
-    });
-
-    // 3. Earthen Roadside Dirt Shoulder (Kacha Rasta / Verge)
-    this.dirtVergeMaterial = new THREE.MeshStandardMaterial({
-      color: 0x6b4f3b, // Reddish alluvial village soil
-      roughness: 0.95
-    });
-
-    // 4. Whitewashed Rural Bridge / Culvert Parapet
-    this.culvertRailingMaterial = new THREE.MeshStandardMaterial({
-      color: 0xefefef,
-      roughness: 0.7
-    });
-  }
-
-  buildSegments() {
-    for (let i = 0; i < this.segmentCount; i++) {
-      const zPos = -i * this.segmentLength;
-      const segment = this.createSegment(zPos, i);
-      this.segments.push(segment);
-      this.scene.add(segment.group);
-    }
-  }
-
-  createSegment(zPos, index) {
-    const group = new THREE.Group();
-    group.position.z = zPos;
-
-    const isBridge = (index % 4 === 3);
-
-    // ----------------------------------------------------
-    // 1. Three-Lane Asphalt Road Surface
-    // ----------------------------------------------------
-    const roadGeo = new THREE.PlaneGeometry(this.roadWidth, this.segmentLength);
-    roadGeo.rotateX(-Math.PI / 2);
-    const roadMesh = new THREE.Mesh(roadGeo, this.roadMaterial);
-    // On bridges, elevate road slightly above deck sub-structure to permanently eliminate blinking / Z-fighting
-    roadMesh.position.y = isBridge ? 0.003 : 0.0;
-    roadMesh.receiveShadow = true;
-    group.add(roadMesh);
-
-    if (!isBridge) {
-      // ----------------------------------------------------
-      // 2. Earthen Soil Verge / Shoulders (Left & Right)
-      // ----------------------------------------------------
-      const vergeWidth = 3.5;
-      [-1, 1].forEach((side) => {
-        const vergeGeo = new THREE.PlaneGeometry(vergeWidth, this.segmentLength);
-        vergeGeo.rotateX(-Math.PI / 2);
-        const verge = new THREE.Mesh(vergeGeo, this.dirtVergeMaterial);
-        verge.position.set((this.roadWidth * 0.5 + vergeWidth * 0.5) * side, -0.01, 0);
-        verge.receiveShadow = true;
-        group.add(verge);
-      });
-
-      // ----------------------------------------------------
-      // 3. Expansive Green Paddy Fields & Countryside Terrain
-      // ----------------------------------------------------
-      const fieldWidth = 160;
-      [-1, 1].forEach((side) => {
-        const fieldGeo = new THREE.PlaneGeometry(fieldWidth, this.segmentLength);
-        fieldGeo.rotateX(-Math.PI / 2);
-        const field = new THREE.Mesh(fieldGeo, this.paddyFieldMaterial);
-        const fieldX = (this.roadWidth * 0.5 + vergeWidth + fieldWidth * 0.5) * side;
-        field.position.set(fieldX, -0.05, 0);
-        field.receiveShadow = true;
-        group.add(field);
-      });
-    } else {
-      // ----------------------------------------------------
-      // 2B. RIVER BRIDGE APPROACH VERGES & EMBANKMENTS
-      // ----------------------------------------------------
-      const vergeWidth = 3.5;
-      const approachLen = 6.0;
-      [-1, 1].forEach((side) => {
-        [-1, 1].forEach((dir) => {
-          const vergeGeo = new THREE.PlaneGeometry(vergeWidth, approachLen);
-          vergeGeo.rotateX(-Math.PI / 2);
-          const verge = new THREE.Mesh(vergeGeo, this.dirtVergeMaterial);
-          verge.position.set((this.roadWidth * 0.5 + vergeWidth * 0.5) * side, -0.01, dir * 27);
-          group.add(verge);
-
-          const fieldGeo = new THREE.PlaneGeometry(60, approachLen);
-          fieldGeo.rotateX(-Math.PI / 2);
-          const field = new THREE.Mesh(fieldGeo, this.paddyFieldMaterial);
-          field.position.set((this.roadWidth * 0.5 + vergeWidth + 30) * side, -0.05, dir * 27);
-          group.add(field);
-        });
-      });
-
-      // ----------------------------------------------------
-      // 3B. AUTHENTIC BANGLADESHI RIVER BRIDGE (User Photos)
-      // Red concrete posts, white horizontal rails, diagonal hazard striped curbs,
-      // galvanized utility pipeline, red piers, wide river, dingi boat & kochuripana!
-      // ----------------------------------------------------
-      const bridge = this.props.createBangladeshiRiverBridge(this.roadWidth, this.segmentLength);
-      group.add(bridge);
-    }
-
-    // ----------------------------------------------------
-    // 4. Authentic Bangladeshi Roadside Elements
-    // (Always placed safely outside road boundary X > 7.2m or X < -7.2m)
-    // ----------------------------------------------------
-    this.populateBangladeshiScenery(group, index);
-
-    return {
-      group,
-      z: zPos
-    };
-  }
-
-  populateBangladeshiScenery(group, index) {
+  // ---------------------------------------------------------------- landmarks
+  // Existing hand-made props, baked into a handful of draw calls each
+  bake(build) {
     const p = this.props;
-    const isBridge = (index % 4 === 3);
-    const hasUIU = !isBridge && (index % 5 === 1);
-    const isNearUIU = !isBridge && (index % 5 === 0 || index % 5 === 1 || index % 5 === 2);
-
-    // A. Rural Electric Poles (Palli Bidyut) with overhead wires along the right side
-    const pole = p.createElectricPole();
-    pole.position.set(this.roadWidth * 0.5 + 2.4, 0, 0);
-    group.add(pole);
-
-    // Overhead power lines running between segments
-    const wirePoints = [
-      new THREE.Vector3(this.roadWidth * 0.5 + 2.4, 7.8, -this.segmentLength * 0.5),
-      new THREE.Vector3(this.roadWidth * 0.5 + 2.4, 7.1, 0), // natural sag
-      new THREE.Vector3(this.roadWidth * 0.5 + 2.4, 7.8, this.segmentLength * 0.5)
-    ];
-    const wireCurve = new THREE.CatmullRomCurve3(wirePoints);
-    const wireGeo = new THREE.TubeGeometry(wireCurve, 8, 0.02, 4, false);
-    const wireMat = new THREE.MeshBasicMaterial({ color: 0x1f2421 });
-    const wire = new THREE.Mesh(wireGeo, wireMat);
-    group.add(wire);
-
-    // B. SPECIAL FOCUS: DESHI COWS (Tied to wooden posts or trees beside road)
-    // Only on land segments (never in the river, and never on the left near UIU!)
-    if (!isBridge) {
-      const cowSide = isNearUIU ? 1 : ((index % 2 === 0) ? -1 : 1);
-      const cowColor = index % 3 === 0 ? 'white' : (index % 3 === 1 ? 'brown' : 'black');
-      const cow = p.createCow(cowColor);
-      const cowX = (this.roadWidth * 0.5 + 2.8 + Math.random() * 1.5) * cowSide;
-      const cowZ = 6 + Math.random() * 14;
-      cow.position.set(cowX, 0, cowZ);
-      cow.rotation.y = cowSide > 0 ? -Math.PI / 2 + (Math.random() - 0.5) * 0.6 : Math.PI / 2 + (Math.random() - 0.5) * 0.6;
-      group.add(cow);
-
-      // Occasionally add a second cow or calf grazing nearby
-      if (index % 2 === 1) {
-        const cow2 = p.createCow('brown');
-        cow2.scale.set(0.75, 0.75, 0.75); // calf size
-        cow2.position.set(cowX + (cowSide > 0 ? 3.0 : -3.0), 0, cowZ + 3.5);
-        cow2.rotation.y = cow.rotation.y + 0.5;
-        group.add(cow2);
-      }
-    }
-
-    // C. AUTHENTIC PUTHIA SHIVA TEMPLE (User Photo 2 - ৫-রত্ন শিব মন্দির, পুকুর ঘাট ও দোল মন্দির)
-    // Spawns very infrequently as a rare landmark ("অনেকক্ষণ পর পর আসবে, একটাই থাকবে শুধু")
-    // Replaces the small roadside house; set back from the road with front verandah, 5 shikharas & marigold flowers!
-    if (!isBridge && !isNearUIU && index % 16 === 8) {
-      const templeSide = -1; // Left side of the road
-      const temple = p.createPuthiaTemple(templeSide);
-      temple.position.set(0, 0, -6);
-      group.add(temple);
-    }
-
-    // D. Village Tea Stall (Cha er Tong) with benches
-    if (index % 3 === 1) {
-      const stallSide = 1;
-      const stall = p.createTeaStall();
-      stall.position.set((this.roadWidth * 0.5 + 5.8) * stallSide, 0, 12);
-      stall.rotation.y = -Math.PI / 2;
-      group.add(stall);
-
-      // Coconut tree right next to the tea stall for shade
-      const stallPalm = p.createCoconutTree();
-      stallPalm.position.set((this.roadWidth * 0.5 + 9.0) * stallSide, 0, 16);
-      group.add(stallPalm);
-    }
-
-    // E. Small Roadside Pond (Pukur) with Swimming Ducks (never near UIU)
-    if (index % 3 === 2 && !isNearUIU) {
-      const pondSide = -1;
-      const pond = p.createPond(14, 22);
-      pond.position.set((this.roadWidth * 0.5 + 13.0) * pondSide, 0, 5);
-      group.add(pond);
-
-      // Banana trees along pond bank
-      for (let b = 0; b < 3; b++) {
-        const banana = p.createBananaTree();
-        banana.position.set(
-          (this.roadWidth * 0.5 + 5.6 + Math.random() * 1.5) * pondSide,
-          0,
-          -4 + b * 6
-        );
-        group.add(banana);
-      }
-    }
-
-    // F. Lush Flora: Coconut Palms, Banana Trees, Bamboo Groves (never blocking UIU or Police Checkpost)
-    if (!isBridge && !isNearUIU && (index % 4 !== 2)) {
-      const treeSide = index % 2 === 0 ? 1 : -1;
-
-      // Coconut tree
-      const palm = p.createCoconutTree();
-      palm.position.set((this.roadWidth * 0.5 + 7.5 + Math.random() * 5.0) * treeSide, 0, -22);
-      group.add(palm);
-
-      // Bamboo grove
-      const bamboo = p.createBambooGrove();
-      bamboo.position.set((this.roadWidth * 0.5 + 9.0 + Math.random() * 6.0) * (-treeSide), 0, 18);
-      group.add(bamboo);
-
-      // Banana tree
-      const banana = p.createBananaTree();
-      banana.position.set((this.roadWidth * 0.5 + 5.8 + Math.random() * 2.5) * treeSide, 0, 4);
-      group.add(banana);
-    } else if (isBridge) {
-      // Lush vegetation along River Banks (Photo 2)
-      [-1, 1].forEach((dir) => {
-        const rPalm = p.createCoconutTree();
-        rPalm.position.set(this.roadWidth * 0.5 + 9.0, 0, dir * 26);
-        group.add(rPalm);
-
-        const rBamboo = p.createBambooGrove();
-        rBamboo.position.set(-this.roadWidth * 0.5 - 10.0, 0, dir * 26);
-        group.add(rBamboo);
-      });
-    }
-
-    // G. AUTHENTIC BANGLADESHI JATRI CHAWNI (যাত্রী ছাউনি / PASSENGER SHED / BUS STOP)
-    // Spawns in regular highway segments (on right side when near UIU to keep left open!)
-    if (!isBridge && (index % 4 !== 2)) {
-      const chawniSide = isNearUIU ? 1 : ((index % 2 === 0) ? 1 : -1);
-      const chawni = p.createJatriChawni(chawniSide);
-      const chawniX = (this.roadWidth * 0.5 + 3.4) * chawniSide;
-      const chawniZ = (index === 0) ? -14 : -18;
-      chawni.position.set(chawniX, 0, chawniZ);
-      chawni.rotation.y = chawniSide > 0 ? (Math.PI * 0.5 + 0.32) : (-Math.PI * 0.5 - 0.32);
-      group.add(chawni);
-    }
-
-    // H. AUTHENTIC UDDAN OPEN-AIR CULTURAL PARK STAGE & ROADSIDE TONG ADDA (User Reference Photo!)
-    // Spawns with background hills and lively roadside tea stall adda (Right side only)
-    if (!isBridge && index % 3 === 0 && !isNearUIU && (index % 4 !== 2)) {
-      const stageSide = 1;
-      const uStage = p.createUddanOpenStageWithTong(stageSide);
-      uStage.position.set(0, 0, 0);
-      group.add(uStage);
-    }
-
-    // I. HIGHWAY CAFE ("HIGHWAY CAFE" / "ক্যাফে ও রেস্তোরাঁ") & HIGHWAY BAR ("HIGHWAY BAR" / "মদের বার")
-    if (index % 4 === 1) {
-      // HIGHWAY CAFE (on right side when near UIU)
-      const cafeSide = isNearUIU ? 1 : -1;
-      const cafe = p.createHighwayCafe(cafeSide);
-      const cafeX = (this.roadWidth * 0.5 + 5.6) * cafeSide;
-      const cafeZ = 12;
-      cafe.position.set(cafeX, 0, cafeZ);
-      cafe.rotation.y = cafeSide > 0 ? (Math.PI * 0.5 + 0.28) : (-Math.PI * 0.5 - 0.28);
-      group.add(cafe);
-
-      // Group of young guys standing and smoking cigarettes outside the Cafe!
-      const guysSide = cafeSide;
-      const guys = p.createSmokingGuysGroup(guysSide);
-      const guysX = (this.roadWidth * 0.5 + 2.5) * guysSide;
-      const guysZ = cafeZ - 6;
-      guys.position.set(guysX, 0, guysZ);
-      guys.rotation.y = guysSide > 0 ? -0.4 : 0.4;
-      group.add(guys);
-    } else if (index % 4 === 0 && index % 3 !== 0 && !isBridge) {
-      // HIGHWAY BAR ("মদের বার" / "HIGHWAY BAR & LOUNGE")
-      const barSide = 1;
-      const bar = p.createHighwayBar(barSide);
-      const barX = (this.roadWidth * 0.5 + 5.6) * barSide;
-      const barZ = 12;
-      bar.position.set(barX, 0, barZ);
-      bar.rotation.y = barSide > 0 ? (Math.PI * 0.5 + 0.28) : (-Math.PI * 0.5 - 0.28);
-      group.add(bar);
-
-      // Group of young guys standing and smoking cigarettes outside the Bar!
-      const guysSide = barSide;
-      const guys = p.createSmokingGuysGroup(guysSide);
-      const guysX = (this.roadWidth * 0.5 + 2.5) * guysSide;
-      const guysZ = barZ - 6;
-      guys.position.set(guysX, 0, guysZ);
-      guys.rotation.y = guysSide > 0 ? -0.4 : 0.4;
-      group.add(guys);
-    }
-
-    // J. AUTHENTIC UIU PERMANENT CAMPUS (United International University) - User Reference Photo
-    // Modern multi-tower university skyscraper with glowing neon UIU logo, structural steel X-trusses,
-    // manicured football pitch with white markings & players, spectator marquee tents, open green campus!
-    if (hasUIU) {
-      const uiuSide = -1; // Unobstructed panoramic view on left side
-      const uiuCampus = p.createUIUCampus(uiuSide);
-      uiuCampus.position.set(0, 0, 0);
-      group.add(uiuCampus);
-    }
-
-    // K. OVERHEAD HIGHWAY SIGN GANTRY (টাঙ্গাইল ৯৮ কিমি, ইউআইইউ ১ কিমি, বিয়ে ∞)
-    // Spawns ONLY right before the bridge approach ("শুধু ব্রিজের সামনে থাকবে, আর কোথাও থাকবে না")
-    if (!isBridge && index % 4 === 2) {
-      const gantry = p.createHighwaySignGantry(this.roadWidth);
-      gantry.position.set(0, 0, -20);
-      group.add(gantry);
-    }
-
-    // L. AUTHENTIC BANGLADESH POLICE CHECKPOST & TRAFFIC POLICE OFFICER (User Request!)
-    // Spawns right in front of the bridge approach ("road ee bridge er shamnee")
-    // Features 3D Bangladeshi police officer on duty with rifle, police box, lamppost with "পুলিশ চেকপোস্ট" signboard & flashing strobes!
-    if (!isBridge && index % 4 === 2) {
-      const policeSide = 1; // Right side road shoulder where traffic approaches
-      const checkpost = p.createPoliceCheckpost(policeSide, this.roadWidth);
-      checkpost.position.set(0, 0, -6);
-      group.add(checkpost);
-    }
+    const a0 = p.animatedAnimals.length, s0 = p.smokeEmitters.length, t0 = p.policeStrobes.length;
+    const root = new THREE.Group();
+    build(root, p);
+    const dynamic = new Set();
+    p.animatedAnimals.slice(a0).forEach((a) => ['mesh', 'head', 'tail', 'heart'].forEach((k) => a[k] && dynamic.add(a[k])));
+    p.smokeEmitters.slice(s0).forEach((g) => { g.userData.noCollapse = true; dynamic.add(g); });
+    p.policeStrobes.slice(t0).forEach((s) => { if (s.red) dynamic.add(s.red); if (s.blue) dynamic.add(s.blue); });
+    collapse(root, { dynamic, usage: 'prop', oneSide: THREE.DoubleSide });
+    root.userData.fine = root.children.filter((c) => !c.isMesh); // animated bits, hidden when far away
+    root.traverse((o) => {
+      if (o.isMesh) { o.castShadow = o.castShadow && this.tier.propShadows; o.frustumCulled = false; }
+    });
+    root.userData.solid = root.children.filter((c) => c.isMesh);
+    root.visible = false;
+    this.scene.add(root);
+    return root;
   }
 
-  // Update segments and rural animations as player moves forward along -Z
-  update(playerZ, time) {
-    // 1. Update animal & smoke animations
-    this.props.update(time);
+  buildLandmarks() {
+    const at = (g, o, x, z, ry = 0) => { o.position.set(x, 0, z); o.rotation.y = ry; g.add(o); return o; };
+    const turn = (side, extra) => side * (Math.PI * 0.5 + extra);
+    const eatery = (make, side) => (g, p) => {
+      at(g, p[make](side), (HALF + 5.6) * side, 12, turn(side, 0.28));
+      at(g, p.createSmokingGuysGroup(side), (HALF + 2.5) * side, 6, side > 0 ? -0.4 : 0.4);
+    };
+    const cows = (side) => (g, p) => {
+      at(g, p.createCow(side > 0 ? 'white' : 'black'), (HALF + 3.6) * side, 11, -side * (Math.PI / 2) + 0.2);
+      const calf = at(g, p.createCow('brown'), (HALF + 6.6) * side, 15, -side * (Math.PI / 2) + 0.7);
+      calf.scale.setScalar(0.75);
+    };
+    const defs = {
+      uiu: (g, p) => g.add(p.createUIUCampus(-1)),
+      temple: (g, p) => at(g, p.createPuthiaTemple(-1), -21, -4),
+      stage: (g, p) => g.add(p.createUddanOpenStageWithTong(1)),
+      cafeR: eatery('createHighwayCafe', 1),
+      cafeL: eatery('createHighwayCafe', -1),
+      barR: eatery('createHighwayBar', 1),
+      teaR: (g, p) => at(g, p.createTeaStall(), HALF + 5.8, 12, -Math.PI / 2),
+      chawniR: (g, p) => at(g, p.createJatriChawni(1), HALF + 3.4, -18, turn(1, 0.32)),
+      chawniL: (g, p) => at(g, p.createJatriChawni(-1), -HALF - 3.4, -18, turn(-1, 0.32)),
+      pond: (g, p) => at(g, p.createPond(14, 22), -HALF - 13, 5),
+      cowsR: cows(1),
+      cowsL: cows(-1),
+      gate: (g, p) => {
+        at(g, p.createHighwaySignGantry(CONFIG.ROAD_WIDTH), 0, -20);
+        at(g, p.createPoliceCheckpost(1, CONFIG.ROAD_WIDTH), 0, -6);
+      },
+      bridge: (g, p) => g.add(p.createBangladeshiRiverBridge(CONFIG.ROAD_WIDTH, LEN))
+    };
+    this.landmarks = {};
+    Object.entries(defs).forEach(([name, make]) => {
+      this.landmarks[name] = { group: this.bake(make), chunk: null };
+    });
+  }
 
-    // 2. Recycle segments falling behind player
-    const recycleThreshold = playerZ + this.segmentLength;
+  // ---------------------------------------------------------------- geometry
+  buildChunks() {
+    this.chunks = [];
+    for (let s = 0; s < this.slots; s++) {
+      const road = new THREE.PlaneGeometry(CONFIG.ROAD_WIDTH, LEN, 4, ROAD_ROWS).rotateX(-Math.PI / 2);
+      const n = road.attributes.position.count, local = new Float32Array(n);
+      for (let i = 0; i < n; i++) local[i] = road.attributes.position.getZ(i);
+      road.setAttribute('aLocal', new THREE.BufferAttribute(local, 1));
+      road.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(n * 4), 4));
+      const roadMesh = new THREE.Mesh(road, this.roadMat);
+      roadMesh.position.y = 0.004;
+      roadMesh.receiveShadow = true;
 
-    for (let i = 0; i < this.segments.length; i++) {
-      const seg = this.segments[i];
-      if (seg.group.position.z > recycleThreshold) {
-        let minZ = 0;
-        for (let j = 0; j < this.segments.length; j++) {
-          if (this.segments[j].group.position.z < minZ) {
-            minZ = this.segments[j].group.position.z;
-          }
+      const group = new THREE.Group();
+      group.add(roadMesh);
+      const sides = [-1, 1].map((side) => {
+        const g = new THREE.BufferGeometry(), count = COLS.length * (ROWS + 1);
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+        g.setAttribute('aBio', new THREE.BufferAttribute(new Float32Array(count * 4), 4));
+        const idx = [];
+        for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS.length - 1; c++) {
+          const a = r * COLS.length + c, b = a + 1, d = a + COLS.length, e = d + 1;
+          if (side > 0) idx.push(a, d, b, b, d, e); else idx.push(a, b, d, b, e, d);
         }
-        seg.group.position.z = minZ - this.segmentLength;
-      }
+        g.setIndex(idx);
+        const m = new THREE.Mesh(g, this.terrainMat);
+        m.receiveShadow = true;
+        group.add(m);
+        return { side, geo: g };
+      });
+      group.traverse((o) => { o.frustumCulled = false; });
+      this.scene.add(group);
+      this.chunks.push({ group, road, sides, n: null });
     }
   }
 
-  reset() {
-    for (let i = 0; i < this.segments.length; i++) {
-      this.segments[i].group.position.z = -i * this.segmentLength;
+  // Blend a per-chunk value across the nearest chunk border
+  blend(n, zl, fn, join) {
+    const here = fn(this.planner.get(n));
+    const t = Math.abs(zl) / (LEN / 2);
+    if (t < 0.3) return here;
+    const other = fn(this.planner.get(n + (zl < 0 ? 1 : -1)) || this.planner.get(n));
+    const border = join ? join(here, other) : (here + other) * 0.5;
+    return lerp(here, border, smooth(t, 0.3, 1));
+  }
+
+  height(n, x, zl) {
+    const ax = Math.abs(x), side = x < 0 ? -1 : 1, plan = this.planner.get(n);
+    const wz = -n * LEN + zl;
+    const ext = this.blend(n, zl, (p) => p.flat[side], Math.max);
+    const flat = 1 - smooth(ax, ext, ext + 8);
+    const base = this.blend(n, zl, (p) => ZONES[p.zone].base);
+    const hill = this.blend(n, zl, (p) => ZONES[p.zone].hill);
+    const rise = smooth(ax, 10.8, 16);
+    let h = base + hill * smooth(ax, 15, 75) * (2 + 15 * Math.pow(valueNoise(x * 0.021 + 40, wz * 0.019), 1.5) + 2.5 * valueNoise(x * 0.07, wz * 0.07));
+    h += (valueNoise(x * 0.13, wz * 0.13) - 0.5) * 0.25;
+    h = lerp(h, -0.06, flat) * rise - 0.02 - smooth(ax, 6.5, 11) * 0.05 * (1 - flat);
+    if (plan.bridge) h = lerp(-3.6, h, smooth(Math.abs(zl), 20, 27.5));
+    return h;
+  }
+
+  fillTerrain(chunk, n) {
+    const w = [0, 0, 0, 0];
+    chunk.sides.forEach(({ side, geo }) => {
+      const P = geo.attributes.position, N = geo.attributes.normal, B = geo.attributes.aBio;
+      let i = 0;
+      for (let r = 0; r <= ROWS; r++) {
+        const zl = (r / ROWS - 0.5) * LEN;
+        for (let k = 0; k < 4; k++) w[k] = this.blend(n, zl, (p) => (p.bridge ? 0 : ZONES[p.zone].bio[k]));
+        const ext = this.blend(n, zl, (p) => p.flat[side], Math.max);
+        for (let c = 0; c < COLS.length; c++, i++) {
+          const x = COLS[c] * side, h = this.height(n, x, zl);
+          P.setXYZ(i, x, h, zl);
+          const e = 0.8;
+          const nx = this.height(n, x - e, zl) - this.height(n, x + e, zl);
+          const zc = Math.max(-29.9, Math.min(29.9, zl));
+          const nz = this.height(n, x, zc - (zc > -29 ? e : 0)) - this.height(n, x, zc + (zc < 29 ? e : 0));
+          const inv = 1 / Math.hypot(nx, 2 * e, nz);
+          N.setXYZ(i, nx * inv, 2 * e * inv, nz * inv);
+          const crop = smooth(COLS[c], ext, ext + 8);
+          B.setXYZW(i, w[0] * crop, w[1] * crop, w[2], w[3]);
+        }
+      }
+      P.needsUpdate = N.needsUpdate = B.needsUpdate = true;
+    });
+  }
+
+  fillRoad(chunk, n) {
+    const A = chunk.road.attributes.aRoad, L = chunk.road.attributes.aLocal, plan = this.planner.get(n);
+    for (let i = 0; i < A.count; i++) {
+      const zl = L.getX(i);
+      A.setXYZW(i, this.blend(n, zl, (p) => p.wear), this.blend(n, zl, (p) => (p.bridge ? 0.7 : p.concrete)),
+        this.blend(n, zl, (p) => (p.bridge ? 0 : ZONES[p.zone].bio[3])), plan.zebra);
     }
+    A.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------------- scenery
+  fillScenery(slot, n) {
+    const plan = this.planner.get(n), rng = mulberry(plan.seed), f = this.field;
+    const z0 = -n * LEN, r = (a, b) => a + rng() * (b - a);
+    const blocked = (x, zl, pad = 1.5) => {
+      const s = x < 0 ? -1 : 1, ax = Math.abs(x);
+      return plan.blocks.some((b) => b.side === s && zl > b.z0 - pad && zl < b.z1 + pad && ax < b.x + pad);
+    };
+    const put = (name, x, zl, rot = r(0, 6.28), scale = 1, tint = 1, pad = 1.5, sy) => {
+      if (blocked(x, zl, pad)) return false;
+      const y = this.height(n, x, zl);
+      if (y < -1.15) return false;
+      return f.put(name, x, y, z0 + zl, rot, scale, tint, sy);
+    };
+    const facing = (side) => -side * Math.PI / 2; // models face +Z; turn them to the road
+    const scatter = (count, name, x0, x1, s0 = 0.8, s1 = 1.2, both = true) => {
+      for (let i = 0; i < count; i++) {
+        const side = both ? (rng() < 0.5 ? -1 : 1) : (i % 2 ? 1 : -1), t = r(0.8, 1.12);
+        put(name, side * r(x0, x1), r(-29, 29), undefined, r(s0, s1), [t * r(0.92, 1.1), t, t * r(0.88, 1.05)]);
+      }
+    };
+    const people = (count, x0, x1) => {
+      const names = ['manA', 'manB', 'manC', 'womanA', 'womanB'];
+      for (let i = 0; i < count; i++) {
+        const side = rng() < 0.5 ? -1 : 1, x = side * r(x0, x1), z = r(-28, 28), rot = r(0, 6.28);
+        put(names[Math.floor(rng() * 5)], x, z, rot, r(0.98, 1.1), r(0.75, 1.25), 0.2);
+        if (rng() < 0.45) put(names[Math.floor(rng() * 5)], x + 0.7 * side, z + r(-0.4, 0.4), rot + 2.6, r(0.98, 1.1), r(0.75, 1.25), 0.2);
+      }
+    };
+    const parked = (count) => {
+      for (let i = 0; i < count; i++) {
+        const side = rng() < 0.6 ? 1 : -1;
+        put(rng() < 0.6 ? 'rickshaw' : 'cng', side * r(8.0, 8.7), r(-26, 26), r(-0.25, 0.25) + (rng() < 0.2 ? Math.PI : 0), 1, r(0.85, 1.1), 1.2);
+      }
+    };
+    const grass = (name, frac, x0, x1) => {
+      const k = f.kinds[name], total = Math.round(k.per * frac);
+      for (let i = 0; i < total; i++) {
+        const side = rng() < 0.5 ? -1 : 1, q = rng(), t = r(0.55, 0.95);
+        put(name, side * lerp(x0, x1, q * q), r(-30, 30), undefined, r(0.7, 1.25), [t, t, t * 0.9], 0);
+      }
+    };
+
+    f.begin(slot);
+    const lamps = ZONES[plan.zone].bio[3] > 0 && !plan.bridge;
+    if (!plan.bridge) {
+      f.put('pole', HALF + 2.4, 0, z0, 0);
+      if (lamps) {
+        f.put('lamp', 7.3, 0, z0 - 15, 0);
+        f.put('lamp', -7.3, 0, z0 + 15, Math.PI);
+      }
+    }
+    // Distant tree belt hides the edge of the fields
+    if (plan.zone !== 'shohor') scatter(4, 'treeB', 95, 170, 1.3, 2.1);
+
+    switch (plan.bridge ? 'river' : plan.zone) {
+      case 'gram': {
+        scatter(3, 'palmA', 11.5, 40); scatter(3, 'palmB', 11, 34); scatter(5, 'treeA', 13, 60, 0.8, 1.3); scatter(2, 'treeB', 26, 70);
+        scatter(2, 'bamboo', 14, 34); scatter(5, 'banana', 11, 24); scatter(9, 'bush', 10.2, 26, 0.6, 1.4);
+        ['houseA', 'houseB', 'houseC'].forEach((h) => { if (rng() < 0.75) { const s = rng() < 0.5 ? -1 : 1; put(h, s * r(17, 32), r(-22, 22), facing(s) + r(-0.4, 0.4), 1, r(0.85, 1.1), 5); } });
+        scatter(2, 'hay', 14, 28); people(3, 8.6, 12); if (rng() < 0.4) parked(1);
+        grass('paddy', 1, 13.5, 46); grass('grass', 0.8, 8.6, 14);
+        break;
+      }
+      case 'shorisha': {
+        scatter(3, 'palmB', 12, 46); scatter(4, 'treeA', 16, 66, 0.8, 1.4); scatter(2, 'treeB', 34, 80); scatter(8, 'bush', 10.2, 22, 0.6, 1.3);
+        if (rng() < 0.4) { const s = rng() < 0.5 ? -1 : 1; put('houseB', s * r(20, 34), r(-20, 20), facing(s), 1, 1, 5); }
+        scatter(2, 'hay', 14, 30); people(2, 8.6, 12);
+        grass('mustard', 1, 12.8, 44); grass('grass', 0.7, 8.6, 13);
+        break;
+      }
+      case 'bazar': {
+        [-1, 1].forEach((side) => {
+          for (let i = 0; i < 4; i++) {
+            const zl = -22.5 + i * 15 + r(-1, 1);
+            if (rng() < 0.88) put(['shopA', 'shopB', 'shopC', 'shopD'][Math.floor(rng() * 4)], side * r(12.3, 13.4), zl, facing(side), 1, [r(0.82, 1.1), r(0.82, 1.08), r(0.8, 1.06)], 6);
+          }
+          if (rng() < 0.7) put('towerA', side * r(27, 34), r(-20, 20), facing(side), 1, [r(0.75, 1.1), r(0.75, 1.05), r(0.7, 1.02)], 8);
+        });
+        scatter(3, 'treeA', 22, 48, 0.9, 1.3); scatter(2, 'treeB', 30, 60); scatter(2, 'palmA', 20, 40); scatter(3, 'bush', 20, 34);
+        people(15, 7.6, 11.4); parked(5); grass('grass', 0.15, 16, 30);
+        break;
+      }
+      case 'shohor': {
+        [-1, 1].forEach((side) => {
+          for (let i = 0; i < 3; i++) {
+            const t = ['towerA', 'towerB', 'towerC'][Math.floor(rng() * 3)];
+            put(t, side * r(14, 16), -20 + i * 20, facing(side), 1, [r(0.7, 1.1), r(0.72, 1.05), r(0.68, 1.05)], 8, r(0.85, 1.25));
+          }
+          for (let i = 0; i < 2; i++) put(['towerB', 'towerC'][i], side * r(36, 58), -14 + i * 28 + r(-4, 4), facing(side), 1.1, r(0.6, 0.95), 8, r(1.1, 1.9));
+        });
+        for (let i = 0; i < 4; i++) put('treeA', (i % 2 ? 1 : -1) * 10.6, -24 + i * 15, undefined, r(0.55, 0.75), r(0.9, 1.1), 2);
+        people(12, 7.6, 11); parked(3);
+        break;
+      }
+      case 'haor': {
+        scatter(3, 'palmA', 10.4, 12, 0.8, 1.1); scatter(2, 'palmB', 10.4, 12); scatter(3, 'banana', 10.3, 11.6); scatter(12, 'bush', 9.8, 12.2, 0.4, 0.9);
+        people(2, 8.6, 10); grass('grass', 1, 8.6, 13); grass('paddy', 0.5, 11, 14);
+        break;
+      }
+      case 'chabagan': {
+        for (let i = 0; i < 200; i++) { // terraced tea rows
+          const side = i % 2 ? 1 : -1, row = Math.floor(rng() * 14);
+          put('tea', side * (14.5 + row * 2.3 + r(-0.15, 0.15)), Math.round(r(-29, 29) / 1.5) * 1.5, undefined, r(0.85, 1.05), r(0.85, 1.12), 0.5);
+        }
+        scatter(6, 'treeA', 17, 70, 0.7, 1.1); scatter(5, 'treeB', 24, 90, 0.8, 1.3); scatter(3, 'bush', 10.5, 14);
+        people(4, 8.6, 18); grass('grass', 1, 8.6, 20);
+        break;
+      }
+      default: // river banks
+        [-1, 1].forEach((d) => { scatter(1, 'palmA', 11, 26); f.put('palmB', d * 12.5, -0.2, z0 + d * 28.6, d); f.put('bush', d * 9.5, 0, z0 - d * 28.6, d, 0.8); });
+    }
+    f.end();
+  }
+
+  // ---------------------------------------------------------------- streaming
+  build(n) {
+    const slot = ((n % this.slots) + this.slots) % this.slots, chunk = this.chunks[slot];
+    this.planner.get(n + 1); // neighbours shape our borders, wide landmarks reserve us
+    chunk.n = n;
+    chunk.group.position.z = -n * LEN;
+    this.fillTerrain(chunk, n);
+    this.fillRoad(chunk, n);
+    this.fillScenery(slot, n);
+    this.planner.get(n).landmarks.forEach((name) => {
+      const l = this.landmarks[name];
+      l.group.position.z = -n * LEN;
+      l.group.visible = true;
+      l.chunk = n;
+    });
+    this.planner.forget(n - 12);
+  }
+
+  update(playerZ, time) {
+    this.props.update(time);
+    this.onNight();
+    this.water.position.set(0, -1.25, Math.round((playerZ - 180) / 10) * 10);
+
+    const here = Math.floor(-playerZ / LEN + 0.5);
+    // At most one chunk per frame keeps streaming invisible
+    if (this.head < here + this.slots - 2) this.build(++this.head);
+    Object.values(this.landmarks).forEach((l) => {
+      if (l.chunk === null) return;
+      const ahead = playerZ + l.chunk * LEN;
+      if (ahead < -95) { l.group.visible = false; l.chunk = null; return; }
+      this.detail(l, ahead);
+    });
+  }
+
+  detail(l, ahead) {
+    const near = ahead < 110, mirror = this.tier.reflectScenery && ahead < 190;
+    if (l.near === near && l.mirror === mirror) return;
+    l.near = near; l.mirror = mirror;
+    l.group.userData.fine.forEach((o) => { o.visible = near; });
+    l.group.userData.solid.forEach((o) => { if (mirror) o.layers.enable(REFLECT_LAYER); else o.layers.disable(REFLECT_LAYER); });
+  }
+
+  // Bend amount ahead of the player
+  bend(playerZ, out) {
+    const d = -playerZ, plan = this.planner.get(Math.floor(d / LEN + 0.5));
+    this._bends = lerp(this._bends ?? 1, plan ? ZONES[plan.zone].bends : 1, 0.01);
+    const k = smooth(d, 60, 320), s = this.phase;
+    out.x = k * this._bends * (0.00080 * Math.sin(d / 290 + s) + 0.00030 * Math.sin(d / 121 + s * 2.3));
+    out.y = k * (0.00011 * Math.sin(d / 210 + s * 1.7) + 0.00006 * Math.sin(d / 97 + s));
+    return out;
+  }
+
+  reset(seed = Math.floor(Math.random() * 1e9)) {
+    this.planner.reset(seed);
+    this.phase = (seed % 628) / 100;
+    this._bends = 1;
+    Object.values(this.landmarks).forEach((l) => { l.group.visible = false; l.chunk = null; });
+    this.head = -2;
+    while (this.head < this.slots - 2) this.build(++this.head);
   }
 }
+
+export { LANDMARKS };

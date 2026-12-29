@@ -1,189 +1,151 @@
 // ==========================================
-// BANGLADESH TRUCK RUSH - SMART TRAFFIC SYSTEM
-// (With Cow-Loaded Trucks & Highway Buses)
+// OG_RACE - BUSY HIGHWAY TRAFFIC
+// Dense three-lane flow with rickshaws, CNGs, buses and cow trucks that keep
+// their distance, queue behind slower vehicles, and always leave a way through.
 // ==========================================
 
-import * as THREE from 'three';
 import { TrafficVehicle } from '../models/TrafficVehicles.js';
-import { CONFIG, isMobileDevice } from '../config.js';
+import { CONFIG } from '../config.js';
+
+const MIX = ['cow_truck', 'bus', 'cng', 'sedan', 'truck', 'rickshaw', 'suv', 'cng', 'bus', 'rickshaw'];
+// Slow vehicles keep left, as on a real Bangladeshi highway. [type, weight]
+const LANE_TYPES = [
+  [['rickshaw', 4], ['cng', 4], ['cow_truck', 2], ['truck', 2]],
+  [['cng', 2], ['truck', 3], ['cow_truck', 3], ['bus', 3], ['suv', 1]],
+  [['bus', 3], ['sedan', 4], ['suv', 4], ['truck', 1]]
+];
+const LANE_SPEED = [[30, 38], [40, 48], [48, 58]];
+const VIEW = 235;
+const rand = (a, b) => a + Math.random() * (b - a);
 
 export class TrafficManager {
-  constructor(scene) {
-    this.scene = scene;
+  constructor(scene, poolSize) {
     this.pool = [];
     this.activeVehicles = [];
-
-    this.spawnTimer = 0;
-    this.nextSpawnInterval = 1.4;
-
-    this.initPool();
+    for (let i = 0; i < poolSize; i++) {
+      const v = new TrafficVehicle(MIX[i % MIX.length]);
+      v.despawn();
+      this.pool.push(v);
+      scene.add(v.group);
+    }
+    this.openLane = 1;
+    this.gapLeft = 0;
   }
 
-  initPool() {
-    const types = ['cow_truck', 'truck', 'bus', 'sedan', 'suv'];
-    const isMobile = isMobileDevice();
-    const totalPoolSize = isMobile ? 14 : 25;
-
-    for (let i = 0; i < totalPoolSize; i++) {
-      const type = types[i % types.length];
-      const vehicle = new TrafficVehicle(type);
-      vehicle.despawn();
-      this.pool.push(vehicle);
-      this.scene.add(vehicle.group);
-    }
-  }
-
-  getInactiveVehicle(typePreference = null) {
-    if (typePreference) {
-      const match = this.pool.find((v) => !v.active && v.type === typePreference);
-      if (match) return match;
-    }
+  pick(lane) {
+    const free = LANE_TYPES[lane].filter(([t]) => this.pool.some((v) => !v.active && v.type === t));
+    let total = free.reduce((s, [, w]) => s + w, 0), r = Math.random() * total;
+    for (const [t, w] of free) { r -= w; if (r <= 0) return this.pool.find((v) => !v.active && v.type === t); }
     return this.pool.find((v) => !v.active) || null;
   }
 
-  // Update traffic positions, check near misses, recycle off-screen cars
-  update(playerTruck, playerSpeedKmh, distanceMeters, delta, onNearMiss) {
-    const playerZ = playerTruck.group.position.z;
-    const playerX = playerTruck.group.position.x;
+  // One row across the road. A lane next to the previous opening always stays clear.
+  spawnRow(z, difficulty) {
+    const step = Math.floor(Math.random() * 3) - 1;
+    this.openLane = Math.max(0, Math.min(2, this.openLane + step));
+    const lanes = [0, 1, 2].filter((l) => l !== this.openLane);
+    if (Math.random() > 0.55 + difficulty * 0.3) lanes.splice(Math.floor(Math.random() * 2), 1);
+    lanes.forEach((lane) => {
+      const zz = z - rand(0, 7);
+      if (this.activeVehicles.some((v) => v.lane === lane && Math.abs(v.group.position.z - zz) < 13)) return;
+      const v = this.pick(lane);
+      if (!v) return;
+      let speed = rand(...LANE_SPEED[lane]) + difficulty * 16;
+      if (v.type === 'rickshaw') speed = Math.min(speed, 30) + difficulty * 6;
+      v.spawn(lane, zz, speed);
+      this.activeVehicles.push(v);
+    });
+  }
 
-    // Difficulty scaling
-    const difficulty = Math.min(1.0, distanceMeters / 4500);
-    const minInterval = THREE.MathUtils.lerp(1.3, 0.8, difficulty);
-    const maxInterval = THREE.MathUtils.lerp(2.2, 1.4, difficulty);
+  update(player, playerSpeedKmh, distanceMeters, delta, onNearMiss) {
+    const playerZ = player.group.position.z, playerX = player.group.position.x;
+    const difficulty = Math.min(1, distanceMeters / 5000);
 
-    // Spawn Timer
-    this.spawnTimer += delta;
-    if (this.spawnTimer >= this.nextSpawnInterval) {
-      this.spawnTimer = 0;
-      this.nextSpawnInterval = THREE.MathUtils.lerp(minInterval, maxInterval, Math.random());
-      this.trySpawnTraffic(playerZ, difficulty);
+    // Spacing is measured in reaction time, so boosting never becomes unfair
+    const closing = Math.max(6, (playerSpeedKmh - 45) / 3.6);
+    this.gapLeft -= closing * delta;
+    if (this.gapLeft <= 0) {
+      this.gapLeft = Math.max(25, closing * (1.35 - difficulty * 0.3)) * rand(0.9, 1.35);
+      this.spawnRow(playerZ - VIEW, difficulty);
     }
 
-    // Update active vehicles
-    for (let i = this.activeVehicles.length - 1; i >= 0; i--) {
-      const vehicle = this.activeVehicles[i];
-      vehicle.update(playerSpeedKmh, delta);
+    this.follow();
+    this.openWalls(playerZ);
 
-      // Despawn behind truck
-      if (vehicle.group.position.z > playerZ + CONFIG.TRAFFIC.DESPAWN_DISTANCE) {
-        vehicle.despawn();
+    for (let i = this.activeVehicles.length - 1; i >= 0; i--) {
+      const v = this.activeVehicles[i];
+      v.update(playerSpeedKmh, delta);
+      const z = v.group.position.z;
+      if (z > playerZ + CONFIG.TRAFFIC.DESPAWN_DISTANCE || z < playerZ - VIEW - 90) {
+        v.despawn();
         this.activeVehicles.splice(i, 1);
         continue;
       }
-
-      // Check Near-Miss / Close Call
-      if (!vehicle.hasBeenOvertaken) {
-        const distZ = Math.abs(vehicle.group.position.z - playerZ);
-        const distX = Math.abs(vehicle.group.position.x - playerX);
-
-        if (
-          distZ < CONFIG.SCORING.NEAR_MISS_DIST_Z &&
-          distX < CONFIG.SCORING.NEAR_MISS_DIST_X &&
-          distX > 0.5 &&
-          playerSpeedKmh > vehicle.speed + 12
-        ) {
-          vehicle.hasBeenOvertaken = true;
-          if (onNearMiss) {
-            onNearMiss(vehicle);
-          }
-        } else if (playerZ < vehicle.group.position.z - 4.0) {
-          vehicle.hasBeenOvertaken = true;
-        }
+      if (!v.hasBeenOvertaken) {
+        const dz = Math.abs(z - playerZ), dx = Math.abs(v.group.position.x - playerX);
+        if (dz < CONFIG.SCORING.NEAR_MISS_DIST_Z && dx < CONFIG.SCORING.NEAR_MISS_DIST_X && dx > 0.5 && playerSpeedKmh > v.speed + 12) {
+          v.hasBeenOvertaken = true;
+          if (onNearMiss) onNearMiss(v);
+        } else if (playerZ < z - 4) v.hasBeenOvertaken = true;
       }
     }
   }
 
-  // Solvable traffic spawner (Guarantees at least 1 lane is free)
-  trySpawnTraffic(playerZ, difficulty) {
-    const spawnZ = playerZ - CONFIG.TRAFFIC.SPAWN_DISTANCE;
-    const bufferDist = 34;
-    const occupiedLanes = new Set();
+  // Slow down behind whoever is ahead in the same lane
+  follow() {
+    const list = this.activeVehicles;
+    for (const v of list) {
+      v.pace = 1;
+      let gap = Infinity, lead = null;
+      for (const o of list) {
+        if (o === v || (o.lane !== v.lane && Math.abs(o.group.position.x - v.group.position.x) > 2.2)) continue;
+        const d = v.group.position.z - o.group.position.z;
+        if (d > 0 && d < gap) { gap = d; lead = o; }
+      }
+      if (!lead) continue;
+      const clear = gap - (v.collisionSize.z + lead.collisionSize.z) * 0.5;
+      if (clear < 12) v.pace = Math.min(1, (lead.currentSpeed / v.speed) * Math.min(1, Math.max(0, clear / 5)));
+    }
+  }
 
+  // If drift ever lines up all three lanes, stretch the group apart before the player arrives
+  openWalls(playerZ) {
+    const ahead = this.activeVehicles.filter((v) => v.group.position.z < playerZ - 4 && v.group.position.z > playerZ - 210);
+    for (const a of ahead) {
+      const near = [0, 1, 2].map((lane) => ahead.find((v) => v.lane === lane && Math.abs(v.group.position.z - a.group.position.z) < 27));
+      if (near.some((v) => !v)) continue;
+      near.sort((p, q) => p.group.position.z - q.group.position.z);
+      // The leader only pulls away if its own lane is clear in front
+      const lead = near[0], lz = lead.group.position.z;
+      const boxed = this.activeVehicles.some((o) => o !== lead && o.lane === lead.lane && lz - o.group.position.z > 0 && lz - o.group.position.z < 18);
+      if (!boxed) lead.pace = Math.max(lead.pace, 1.7);
+      near[2].pace = Math.min(near[2].pace, 0.35);
+    }
+  }
+
+  onPlayerHorn(player) {
+    const playerZ = player.group.position.z, playerX = player.group.position.x;
+    let best = null, bestD = 65;
     this.activeVehicles.forEach((v) => {
-      if (Math.abs(v.group.position.z - spawnZ) < bufferDist) {
-        occupiedLanes.add(v.lane);
-      }
+      const dz = playerZ - v.group.position.z;
+      if (dz > 4 && dz < bestD && Math.abs(v.group.position.x - playerX) < 2.4 && !v.isYielding) { best = v; bestD = dz; }
     });
-
-    const availableLanes = [0, 1, 2].filter((lane) => !occupiedLanes.has(lane));
-    if (availableLanes.length === 0) return;
-    if (availableLanes.length === 1 && occupiedLanes.size >= 2) return;
-
-    const chosenLane = availableLanes[Math.floor(Math.random() * availableLanes.length)];
-
-    // Vehicle Type based on lane
-    let type = 'cow_truck';
-    const rand = Math.random();
-    if (chosenLane === 0) {
-      // Right lane has cow trucks and heavy commercial trucks
-      type = rand > 0.45 ? 'cow_truck' : 'truck';
-    } else if (chosenLane === 1) {
-      // Center lane has buses, sedans, cow trucks
-      type = rand > 0.5 ? 'bus' : (rand > 0.25 ? 'cow_truck' : 'suv');
-    } else {
-      // Left lane has faster buses and sedans
-      type = rand > 0.45 ? 'bus' : 'sedan';
-    }
-
-    const vehicle = this.getInactiveVehicle(type);
-    if (!vehicle) return;
-
-    const speedRange = CONFIG.TRAFFIC.SPEEDS[type] || [65, 85];
-    const trafficProgressBonus = difficulty * 35; // Traffic speeds up smoothly as distance increases
-    const speed = THREE.MathUtils.lerp(speedRange[0], speedRange[1], Math.random()) + trafficProgressBonus;
-
-    vehicle.spawn(chosenLane, spawnZ, speed);
-    this.activeVehicles.push(vehicle);
-
-    // Staggered second vehicle at higher difficulty
-    if (difficulty > 0.5 && Math.random() < 0.35 && availableLanes.length >= 2) {
-      const remainingLanes = availableLanes.filter((l) => l !== chosenLane);
-      if (remainingLanes.length > 0) {
-        const secondLane = remainingLanes[Math.floor(Math.random() * remainingLanes.length)];
-        const secondType = Math.random() > 0.5 ? 'cow_truck' : 'bus';
-        const secondVehicle = this.getInactiveVehicle(secondType);
-        if (secondVehicle) {
-          const secondSpawnZ = spawnZ - (28 + Math.random() * 20);
-          const secondSpeedRange = CONFIG.TRAFFIC.SPEEDS[secondType] || [65, 80];
-          const secondSpeed = THREE.MathUtils.lerp(secondSpeedRange[0], secondSpeedRange[1], Math.random()) + trafficProgressBonus;
-
-          secondVehicle.spawn(secondLane, secondSpawnZ, secondSpeed);
-          this.activeVehicles.push(secondVehicle);
-        }
-      }
-    }
+    if (best) best.yieldLane(this.activeVehicles);
   }
 
-  // Interactive Horn reaction: vehicle directly ahead yields to open lane!
-  onPlayerHorn(playerTruck) {
-    const playerZ = playerTruck.group.position.z;
-    const playerX = playerTruck.group.position.x;
-
-    for (let i = 0; i < this.activeVehicles.length; i++) {
-      const v = this.activeVehicles[i];
-      const distZ = playerZ - v.group.position.z; // positive when vehicle is ahead
-      const distX = Math.abs(v.group.position.x - playerX);
-
-      if (distZ > 4 && distZ < 65 && distX < 2.4 && !v.isYielding) {
-        v.yieldLane(this.activeVehicles);
-        break;
-      }
-    }
+  checkCollision(player) {
+    return this.activeVehicles.find((v) => player.box.intersectsBox(v.box)) || null;
   }
 
-  checkCollision(playerTruck) {
-    for (let i = 0; i < this.activeVehicles.length; i++) {
-      const v = this.activeVehicles[i];
-      if (playerTruck.box.intersectsBox(v.box)) {
-        return v;
-      }
-    }
-    return null;
+  clear() {
+    this.activeVehicles.forEach((v) => v.despawn());
+    this.activeVehicles.length = 0;
   }
 
   reset() {
-    this.activeVehicles.forEach((v) => v.despawn());
-    this.activeVehicles.length = 0;
-    this.spawnTimer = 0;
+    this.clear();
+    this.openLane = 1;
+    this.gapLeft = 0;
+    for (let z = 62; z < VIEW; z += rand(27, 37)) this.spawnRow(-z, 0);
   }
 }

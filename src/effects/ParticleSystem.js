@@ -32,13 +32,14 @@ export class ParticleSystem {
       roughness: 0.7
     });
 
+    this.puffGeo = new THREE.IcosahedronGeometry(0.1, 1); // rounded smoke, square debris
+    this.chipGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
     this.initPool();
   }
 
   initPool() {
     for (let i = 0; i < this.poolSize; i++) {
-      const geo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-      const mesh = new THREE.Mesh(geo, this.smokeMat);
+      const mesh = new THREE.Mesh(this.puffGeo, this.smokeMat);
       mesh.visible = false;
       this.scene.add(mesh);
 
@@ -70,7 +71,7 @@ export class ParticleSystem {
 
     p.active = true;
     p.type = 'smoke';
-    p.mesh.material = this.smokeMat;
+    p.mesh.material = this.smokeMat; p.mesh.geometry = this.puffGeo;
     p.mesh.visible = true;
     p.mesh.scale.set(0.6, 0.6, 0.6);
     p.mesh.position.copy(pos);
@@ -101,7 +102,7 @@ export class ParticleSystem {
 
       p.active = true;
       p.type = 'spark';
-      p.mesh.material = this.sparkMat;
+      p.mesh.material = this.sparkMat; p.mesh.geometry = this.chipGeo;
       p.mesh.visible = true;
       p.mesh.scale.set(0.12, 0.12, 0.12);
       p.mesh.position.copy(pos);
@@ -127,7 +128,7 @@ export class ParticleSystem {
 
       p.active = true;
       p.type = 'debris';
-      p.mesh.material = this.debrisMat;
+      p.mesh.material = this.debrisMat; p.mesh.geometry = this.chipGeo;
       p.mesh.visible = true;
       p.mesh.scale.set(0.25 + Math.random() * 0.3, 0.15, 0.3 + Math.random() * 0.3);
       p.mesh.position.copy(pos);
@@ -151,7 +152,7 @@ export class ParticleSystem {
 
       p.active = true;
       p.type = 'smoke';
-      p.mesh.material = this.smokeMat;
+      p.mesh.material = this.smokeMat; p.mesh.geometry = this.puffGeo;
       p.mesh.visible = true;
       p.mesh.scale.set(0.8, 0.8, 0.8);
       p.mesh.position.set(
