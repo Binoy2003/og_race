@@ -50,6 +50,12 @@ jobs:
     needs: build
 
     steps:
+      # While the repo's Pages source is "Deploy from a branch", GitHub also
+      # publishes the raw source on every push. Go last so the built game wins.
+      # Not needed once Settings > Pages > Source is "GitHub Actions".
+      - name: Wait for the branch deployment
+        run: sleep 75
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
