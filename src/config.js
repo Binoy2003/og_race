@@ -50,14 +50,6 @@ export const CONFIG = {
     WHEEL_TURN_ANGLE: 0.35
   },
 
-  // Nitro / Diesel Boost System
-  NITRO: {
-    MAX: 100,
-    CONSUMPTION_RATE: 24,
-    RECHARGE_RATE: 8,
-    NEAR_MISS_BONUS: 28
-  },
-
   // Highway Traffic Spawning
   TRAFFIC: {
     SPAWN_DISTANCE: 190,

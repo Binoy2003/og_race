@@ -548,6 +548,21 @@ export class SoundManager {
     noise.start(t);
   }
 
+  // A stand full of people going "ohhh": noise through falling vowel formants
+  crowdGroan(t) {
+    [[430, 5, 0.5], [760, 6, 0.3], [2300, 3, 0.05]].forEach(([freq, q, level]) => {
+      const s = this.noise(2.2), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+      f.type = 'bandpass'; f.Q.value = q;
+      f.frequency.setValueAtTime(freq * 1.12, t);
+      f.frequency.linearRampToValueAtTime(freq * 0.82, t + 1.8);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level, t + 0.35);
+      g.gain.setValueAtTime(level, t + 0.8);
+      g.gain.linearRampToValueAtTime(0, t + 2);
+      s.connect(f); f.connect(g); g.connect(this.masterGain);
+    });
+  }
+
   // =================================================================
   // AUTHENTIC ACCIDENT VOICE: "ETA KI KORLI MAMA!"
   // Accurate, realistic Bangladeshi young male voice
@@ -568,7 +583,19 @@ export class SoundManager {
         gain.connect(this.masterGain);
 
         // Natural 180ms delay right after the crash impact thump
-        source.start(this.ctx.currentTime + 0.18);
+        const at = this.ctx.currentTime + 0.18;
+        source.start(at);
+
+        // Stadium PA: two fading repeats off the far stands, and the crowd groans
+        [[0.17, 0.26], [0.36, 0.12]].forEach(([delay, level]) => {
+          const echo = this.ctx.createBufferSource(), lp = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+          echo.buffer = this.crashVoiceBuffer;
+          lp.type = 'lowpass'; lp.frequency.value = 1900;
+          g.gain.value = level;
+          echo.connect(lp); lp.connect(g); g.connect(this.masterGain);
+          echo.start(at + delay);
+        });
+        this.crowdGroan(at + 0.1);
         return;
       } catch (e) {
         console.warn('Web Audio crash voice playback error:', e);
@@ -577,7 +604,7 @@ export class SoundManager {
 
     // 2. Secondary: HTML5 Audio fallback
     try {
-      const audio = new Audio('/audio/eta_ki_korli_mama.mp3');
+      const audio = new Audio(`${import.meta.env.BASE_URL}audio/eta_ki_korli_mama.mp3`);
       audio.volume = 1.0;
       setTimeout(() => {
         audio.play().catch(() => {});

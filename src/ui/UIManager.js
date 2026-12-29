@@ -19,7 +19,7 @@ export class UIManager {
     this.scoreVal = document.getElementById('hud-score');
     this.distVal = document.getElementById('hud-dist');
     this.speedVal = document.getElementById('hud-speed');
-    this.nitroBar = document.getElementById('nitro-bar-fill');
+    this.boostBadge = document.getElementById('boost-badge');
     this.menuBestScore = document.getElementById('menu-best-score');
     this.nearMissBanner = document.getElementById('near-miss-banner');
     this.nearMissCombo = document.getElementById('near-miss-combo');
@@ -44,7 +44,6 @@ export class UIManager {
     this._lastScore = -1;
     this._lastDistKm = '';
     this._lastSpeed = -1;
-    this._lastNitro = -1;
     this._lastBoosting = null;
 
     // Banner animation timeout
@@ -482,19 +481,9 @@ export class UIManager {
       this.speedVal.textContent = speed;
     }
 
-    const nitro = Math.round(gameState.nitro);
-    if (this._lastNitro !== nitro && this.nitroBar) {
-      this._lastNitro = nitro;
-      this.nitroBar.style.width = `${nitro}%`;
-    }
-
-    if (this._lastBoosting !== gameState.isBoosting && this.nitroBar) {
+    if (this._lastBoosting !== gameState.isBoosting) {
       this._lastBoosting = gameState.isBoosting;
-      if (gameState.isBoosting) {
-        this.nitroBar.classList.add('boosting');
-      } else {
-        this.nitroBar.classList.remove('boosting');
-      }
+      this.boostBadge?.classList.toggle('boosting', gameState.isBoosting);
     }
   }
 

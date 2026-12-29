@@ -243,7 +243,7 @@
             <div class="ctrl-keys"><kbd>W</kbd> or <kbd>↑</kbd></div>
           </div>
           <div class="ctrl-row">
-            <span style="color: var(--accent-amber); font-weight: 700;">Nitro Boost (Super Speed)</span>
+            <span style="color: var(--accent-amber); font-weight: 700;">Boost (hold, never runs out)</span>
             <div class="ctrl-keys"><kbd>Space</kbd></div>
           </div>
           <div class="ctrl-row">
@@ -307,15 +307,10 @@
             <div class="speedo-unit">KM/H</div>
           </div>
           
-          <!-- Diesel Boost Meter -->
-          <div class="nitro-wrap">
-            <div class="nitro-header">
-              <span>NITRO BOOST</span>
-              <span>[SPACE]</span>
-            </div>
-            <div class="nitro-bar-bg">
-              <div id="nitro-bar-fill" class="nitro-bar-fill"></div>
-            </div>
+          <!-- Boost: always available -->
+          <div id="boost-badge" class="boost-badge">
+            <img src="./icons/boost.jpg" alt="" width="46" height="46" decoding="async">
+            <div><b>BOOST</b><span>Hold Space</span></div>
           </div>
         </div>
       </div>
@@ -370,7 +365,7 @@
     <div id="mobile-controls">
       <!-- Left side: Boost / Gas Button ONLY -->
       <div class="touch-col touch-col-left">
-        <button id="btn-touch-nitro" class="touch-btn nitro-btn" aria-label="Nitro Boost">🔥 BOOST</button>
+        <button id="btn-touch-nitro" class="touch-btn nitro-btn" aria-label="Boost"><img src="./icons/boost.jpg" alt="" draggable="false" decoding="async"><span>BOOST</span></button>
       </div>
 
       <!-- Right side: Both Steer Left (◀) and Steer Right (▶) Buttons -->

@@ -676,7 +676,7 @@ export class BangladeshProps {
     const panels = [
       { exit: 'প্রস্থান ০১', bng: 'টাঙ্গাইল', dist: '৯৮ কিমি', x: 36, w: 620 },
       { exit: 'প্রস্থান ০২', bng: 'ইউআইইউ', dist: '১ কিমি', x: 714, w: 620 },
-      { exit: 'প্রস্থান ০৩', bng: 'ডাবলিন', dist: '৮,৩২৯ কিমি', // Dhaka to Dublin, great-circle distance
+      { exit: 'প্রস্থান ০৩', bng: 'পৌর উদ্যান', dist: '১৭ কিমি',
         x: 1392, w: 620 }
     ];
 
@@ -4973,7 +4973,7 @@ export class BangladeshProps {
   // - Spans across the entire expressway road
   // - Two support pylons with red & white hazard striped bases
   // - Overhead steel truss beam with inspection catwalk
-  // - Three Green Destination Signs: Tangail 98 KM, UIU 1 KM, Dublin 8,329 KM!
+  // - Three Green Destination Signs: Tangail 98 KM, UIU 1 KM, Pouro Udyan 17 KM!
   // ========================================================
   createHighwaySignGantry(roadWidth = 13.0) {
     const gantry = new THREE.Group();

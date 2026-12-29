@@ -152,7 +152,8 @@ export class RoadManager {
         group.add(m);
         return { side, geo: g };
       });
-      group.traverse((o) => { o.frustumCulled = false; });
+      // Drawn after everything standing on it: these costly shaders then skip every hidden pixel
+      group.traverse((o) => { o.frustumCulled = false; o.renderOrder = 5; });
       this.scene.add(group);
       this.chunks.push({ group, road, sides, n: null });
     }

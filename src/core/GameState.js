@@ -27,8 +27,6 @@ export class GameState {
     this.combo = 1;
     this.comboTimer = 0;
 
-    // Nitro Boost Meter
-    this.nitro = 70; // starts with a healthy tank
     this.isBoosting = false;
 
     // Active Lane: 0 (Left), 1 (Center), 2 (Right)
@@ -48,7 +46,6 @@ export class GameState {
     this.nearMissCount = 0;
     this.combo = 1;
     this.comboTimer = 0;
-    this.nitro = 60;
     this.isBoosting = false;
     this.currentLaneIndex = 1;
     this.currentLaneX = CONFIG.LANES[1];
@@ -75,9 +72,6 @@ export class GameState {
 
     const bonus = CONFIG.SCORING.NEAR_MISS_POINTS * this.combo;
     this.score += bonus;
-
-    // Boost nitro tank
-    this.nitro = Math.min(CONFIG.NITRO.MAX, this.nitro + CONFIG.NITRO.NEAR_MISS_BONUS);
 
     return { bonus, combo: this.combo };
   }
@@ -136,32 +130,14 @@ export class GameState {
     const currentBoostTarget = CONFIG.SPEED.BOOST + progressiveBonus * 0.4; // When Spacebar is pressed, rockets!
 
     // Nitro BOOST / GAS activation when Spacebar (desktop) or Center Boost/Gas button (mobile) is pressed
-    if (wantsBoost) {
-      if (this.nitro > 5) {
-        this.isBoosting = true;
-        this.nitro = Math.max(0, this.nitro - CONFIG.NITRO.CONSUMPTION_RATE * delta);
-
-        // Accelerate towards dynamic BOOST speed
-        this.speedKmh = Math.min(
-          currentBoostTarget,
-          this.speedKmh + CONFIG.SPEED.BOOST_ACCEL * delta
-        );
-      } else {
-        // When nitro tank is depleted, center button seamlessly acts as Gas (maximum normal acceleration)
-        this.isBoosting = false;
-        this.speedKmh = Math.min(
-          currentMaxNormal,
-          this.speedKmh + CONFIG.SPEED.ACCELERATION * 1.6 * delta
-        );
-      }
+    if (wantsBoost) { // never runs out: it lasts for as long as the button is held
+      this.isBoosting = true;
+      this.speedKmh = Math.min(
+        currentBoostTarget,
+        this.speedKmh + CONFIG.SPEED.BOOST_ACCEL * delta
+      );
     } else {
       this.isBoosting = false;
-
-      // Passive recharge
-      this.nitro = Math.min(
-        CONFIG.NITRO.MAX,
-        this.nitro + CONFIG.NITRO.RECHARGE_RATE * delta
-      );
 
       if (isBraking) {
         // Hard braking: Down Arrow / S / Mobile Brake button

@@ -28,6 +28,7 @@ export const TIERS = {
   }
 };
 
+const SCALE_KEY = 'og_race_scale';
 let startScale = 1;
 
 function detectTier(renderer) {
@@ -57,7 +58,10 @@ export class Quality {
   constructor(renderer) {
     this.forced = !!TIERS[new URLSearchParams(window.location.search).get('q')];
     this.tier = { ...TIERS[detectTier(renderer)] };
-    this.scale = startScale;          // internal resolution multiplier (0.55 .. 1)
+    // Internal resolution multiplier (0.55 .. 1), starting from what ran smoothly on this device last time
+    let last = 0;
+    try { last = parseFloat(localStorage.getItem(SCALE_KEY)); } catch (e) { /* storage can be blocked */ }
+    this.scale = !this.forced && last >= 0.7 && last <= 1 ? last : startScale;
     this.trimLevel = 0;      // how many visual extras were switched off
     this.onChange = null;
     this._acc = 0;
@@ -82,6 +86,11 @@ export class Quality {
     return [Math.max(2, Math.round(width * k)), Math.max(2, Math.round(height * k))];
   }
 
+  changed() {
+    try { localStorage.setItem(SCALE_KEY, Math.max(0.7, this.scale).toFixed(2)); } catch (e) { /* storage can be blocked */ }
+    if (this.onChange) this.onChange(this);
+  }
+
   sample(delta) {
     if (this.forced || document.hidden || delta > 0.4) return;
     if (this._grace > 0) { this._grace -= delta; return; }
@@ -103,14 +112,14 @@ export class Quality {
         this.scale = Math.max(0.55, this.scale - 0.1);
       } else return;
       this._grace = 0.6;
-      if (this.onChange) this.onChange(this);
+      this.changed();
     } else if (fps > 57 && this.scale < 1 && this._raises < 3) {
       // Go back up slowly, and only a few times, so it never see-saws
       if (++this._good >= 6) {
         this._good = 0;
         this._raises++;
         this.scale = Math.min(1, this.scale + 0.1);
-        if (this.onChange) this.onChange(this);
+        this.changed();
       }
     }
   }

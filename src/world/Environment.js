@@ -121,6 +121,9 @@ export class Environment {
     this.envScene = new THREE.Scene();
     this.envScene.add(new THREE.Mesh(this.sky.geometry, make(1)));
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    // The sky is all soft gradients: half-size faces look the same and refresh without a hitch
+    const setSize = this.pmrem._setSize;
+    this.pmrem._setSize = function (size) { setSize.call(this, Math.min(size, 128)); };
   }
 
   initLights() {

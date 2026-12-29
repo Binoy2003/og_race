@@ -96,8 +96,6 @@ canvas {
 /* ---------------- Premium Glassmorphism Card ---------------- */
 .panel {
   background: var(--bg-card);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
   border: 1px solid var(--border-glass);
   border-radius: 24px;
   padding: 1.8rem 2.0rem;
@@ -375,8 +373,6 @@ canvas {
   width: 100%;
   height: 100%;
   background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   z-index: 100;
   display: flex;
   justify-content: center;
@@ -481,8 +477,6 @@ canvas {
 /* Glassmorphic Score Pill */
 .score-cluster {
   background: var(--bg-card);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-glass);
   border-radius: 20px;
   padding: 0.9rem 1.6rem;
@@ -525,8 +519,6 @@ canvas {
   height: 46px;
   border-radius: 14px;
   background: var(--bg-card);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-glass);
   color: #fff;
   font-size: 1.15rem;
@@ -591,7 +583,6 @@ canvas {
   left: 50%;
   transform: translateX(-50%) scale(0.8);
   background: linear-gradient(135deg, rgba(239, 68, 68, 0.92), rgba(245, 158, 11, 0.92));
-  backdrop-filter: blur(12px);
   border: 2px solid #fbbf24;
   border-radius: 16px;
   padding: 0.65rem 1.8rem;
@@ -676,8 +667,6 @@ canvas {
   align-items: flex-end;
   pointer-events: auto;
   background: var(--bg-card);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border-glass);
   padding: 1.1rem 1.8rem;
   border-radius: 22px;
@@ -700,42 +689,14 @@ canvas {
 }
 
 /* Nitro Meter */
-.nitro-wrap {
-  width: 185px;
-  margin-top: 0.85rem;
+.boost-badge { display: flex; align-items: center; gap: 0.7rem; margin-top: 0.6rem; }
+.boost-badge img {
+  width: 46px; height: 46px; border-radius: 50%; object-fit: cover;
+  border: 2px solid #f59e0b; transition: transform 0.12s ease, border-color 0.12s ease;
 }
-
-.nitro-header {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  color: var(--accent-amber);
-  margin-bottom: 0.35rem;
-}
-
-.nitro-bar-bg {
-  width: 100%;
-  height: 9px;
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.nitro-bar-fill {
-  height: 100%;
-  width: 60%;
-  background: linear-gradient(90deg, #10b981, #f59e0b);
-  border-radius: 999px;
-  box-shadow: 0 0 14px #f59e0b;
-  transition: width 0.15s ease-out;
-}
-
-.nitro-bar-fill.boosting {
-  background: linear-gradient(90deg, #ffea00, #ef4444);
-  box-shadow: 0 0 20px #ef4444;
-}
+.boost-badge b { display: block; color: var(--accent-amber); font-size: 0.86rem; font-weight: 800; letter-spacing: 0.06em; }
+.boost-badge span { font-size: 0.72rem; color: rgba(255, 255, 255, 0.75); }
+.boost-badge.boosting img { transform: scale(1.14); border-color: #fde047; }
 
 /* ---------------- Mobile Touch Virtual Buttons ---------------- */
 #mobile-controls {
@@ -799,8 +760,6 @@ body:not(.game-playing) #mobile-controls {
 .touch-btn {
   border-radius: 50%;
   background: rgba(15, 23, 19, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   border: 2px solid rgba(255, 255, 255, 0.28);
   color: #fff;
   display: flex;
@@ -851,28 +810,20 @@ body:not(.game-playing) #mobile-controls {
   letter-spacing: 0.04em;
 }
 
-/* Center Boost / Gas Button (Ergonomic Pill Shape in Middle) */
+/* Boost: a round picture button with its label on the rim */
 .touch-btn.nitro-btn {
-  width: 90px;
-  height: 64px;
-  border-radius: 32px;
-  border-color: #f59e0b;
-  color: #fbbf24;
-  background: radial-gradient(circle, rgba(245, 158, 11, 0.38) 0%, rgba(15, 23, 19, 0.94) 75%);
-  font-size: 0.82rem;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  padding: 0.2rem 0.6rem;
-  text-align: center;
-  box-shadow: 0 0 22px rgba(245, 158, 11, 0.5);
+  position: relative;
+  width: 92px; height: 92px; padding: 0;
+  border: 3px solid #f59e0b;
+  background: #14201a;
 }
-
-.touch-btn.nitro-btn:active, .touch-btn.nitro-btn.active {
-  transform: scale(0.90);
-  background: radial-gradient(circle, rgba(245, 158, 11, 0.65) 0%, rgba(239, 68, 68, 0.95) 75%);
-  border-color: #fde047;
-  box-shadow: 0 0 34px #f59e0b;
+.touch-btn.nitro-btn img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; pointer-events: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+.touch-btn.nitro-btn span {
+  position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%);
+  padding: 2px 9px; border-radius: 999px; background: #f59e0b; color: #1a1204;
+  font-size: 0.7rem; font-weight: 900; letter-spacing: 0.04em; pointer-events: none;
 }
+.touch-btn.nitro-btn:active, .touch-btn.nitro-btn.active { transform: scale(0.92); border-color: #fde047; box-shadow: 0 0 26px #f59e0b; }
 
 /* ---------------- Game Over Screen (Compact, Sleek & Fits Any Screen) ---------------- */
 @keyframes pulse {
@@ -1002,16 +953,6 @@ body:not(.game-playing) #mobile-controls {
   .speedo-unit {
     font-size: 0.70rem;
   }
-  .nitro-wrap {
-    width: 120px;
-    margin-top: 0.3rem;
-  }
-  .nitro-header {
-    font-size: 0.60rem;
-  }
-  .nitro-bar-bg {
-    height: 7px;
-  }
 
   /* Mobile Touch Buttons: Left (Boost) & Right (Steer Left & Right) */
   #mobile-controls {
@@ -1027,13 +968,7 @@ body:not(.game-playing) #mobile-controls {
     font-size: 1.45rem;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
   }
-  .touch-btn.nitro-btn {
-    width: 84px;
-    height: 62px;
-    font-size: 0.78rem;
-    border-radius: 31px;
-    border-width: 1.8px;
-  }
+  .touch-btn.nitro-btn { width: 84px; height: 84px; }
 
 
 }
@@ -1130,9 +1065,6 @@ body:not(.game-playing) #mobile-controls {
   .speedo-num {
     font-size: 1.9rem;
   }
-  .nitro-wrap {
-    width: 110px;
-  }
 
   /* Touch controls in Landscape: Left (Boost) & Right (Steer Left & Right) */
   #mobile-controls {
@@ -1147,12 +1079,7 @@ body:not(.game-playing) #mobile-controls {
     height: 56px;
     font-size: 1.3rem;
   }
-  .touch-btn.nitro-btn {
-    width: 76px;
-    height: 52px;
-    font-size: 0.72rem;
-    border-radius: 26px;
-  }
+  .touch-btn.nitro-btn { width: 84px; height: 84px; }
 }
 
 /* ---------------- Touch layout: speedometer sits between the thumbs ----------------
@@ -1161,11 +1088,9 @@ body:not(.game-playing) #mobile-controls {
 @media (max-width: 1024px), (pointer: coarse) {
   .hud-bottom { justify-content: center; }
   .hud-bottom > div:first-child { display: none; }
+  .boost-badge { display: none; } /* the round button is on screen instead */
   .speedo-cluster { align-items: center; padding: 0.55rem 1.1rem; border-radius: 18px; }
   .speedo-num { font-size: 2.3rem; }
-  .nitro-wrap { width: 130px; margin-top: 0.35rem; }
-  .nitro-header { justify-content: center; }
-  .nitro-header span:last-child { display: none; }
 }
 @media (max-width: 540px) and (orientation: portrait) {
   .hud-bottom { margin-bottom: 5.4rem; }
@@ -1174,7 +1099,6 @@ body:not(.game-playing) #mobile-controls {
 @media (max-height: 500px) and (orientation: landscape) {
   .speedo-cluster { position: fixed; top: max(0.6rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 0.3rem 0.9rem; }
   .speedo-num { font-size: 1.6rem; }
-  .nitro-header { display: none; }
 }
 
 /* ================================================================
@@ -1297,3 +1221,6 @@ body:not(.game-playing) #mobile-controls {
   .panel-title { margin-bottom: 10px; font-size: 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { .screen .panel, .crash-line { animation: none; } }
+/* Big touch screens: keep the speedometer clear of the steering buttons */
+body.touch-active .hud-bottom { justify-content: center; }
+body.touch-active .hud-bottom > div:first-child, body.touch-active .boost-badge { display: none; }
