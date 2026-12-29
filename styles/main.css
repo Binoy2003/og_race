@@ -688,16 +688,6 @@ canvas {
   color: var(--accent-emerald);
 }
 
-/* Nitro Meter */
-.boost-badge { display: flex; align-items: center; gap: 0.7rem; margin-top: 0.6rem; }
-.boost-badge img {
-  width: 46px; height: 46px; border-radius: 50%; object-fit: cover;
-  border: 2px solid #f59e0b; transition: transform 0.12s ease, border-color 0.12s ease;
-}
-.boost-badge b { display: block; color: var(--accent-amber); font-size: 0.86rem; font-weight: 800; letter-spacing: 0.06em; }
-.boost-badge span { font-size: 0.72rem; color: rgba(255, 255, 255, 0.75); }
-.boost-badge.boosting img { transform: scale(1.14); border-color: #fde047; }
-
 /* ---------------- Mobile Touch Virtual Buttons ---------------- */
 #mobile-controls {
   position: absolute;
@@ -715,21 +705,12 @@ canvas {
   -webkit-user-select: none;
 }
 
-body.touch-active.game-playing #mobile-controls,
-body.is-mobile.game-playing #mobile-controls {
-  display: flex !important;
-}
-
-@media (max-width: 1024px) {
-  body.game-playing #mobile-controls {
-    display: flex !important;
-  }
-}
-
-@media (pointer: coarse) {
-  body.game-playing #mobile-controls {
-    display: flex !important;
-  }
+body.game-playing #mobile-controls { display: flex; }
+/* Mouse and keyboard: only the boost button */
+@media (min-width: 1025px) and (pointer: fine) {
+  body:not(.touch-active):not(.is-mobile) .touch-col-right { display: none; }
+  #mobile-controls .nitro-btn { width: 112px; height: 112px; cursor: pointer; }
+  #mobile-controls .nitro-btn span { font-size: 0.85rem; }
 }
 
 body:not(.game-playing) #mobile-controls {
@@ -823,7 +804,7 @@ body:not(.game-playing) #mobile-controls {
   padding: 2px 9px; border-radius: 999px; background: #f59e0b; color: #1a1204;
   font-size: 0.7rem; font-weight: 900; letter-spacing: 0.04em; pointer-events: none;
 }
-.touch-btn.nitro-btn:active, .touch-btn.nitro-btn.active { transform: scale(0.92); border-color: #fde047; box-shadow: 0 0 26px #f59e0b; }
+.touch-btn.nitro-btn:active, .touch-btn.nitro-btn.active, .touch-btn.nitro-btn.boosting { transform: scale(0.92); border-color: #fde047; box-shadow: 0 0 26px #f59e0b; }
 
 /* ---------------- Game Over Screen (Compact, Sleek & Fits Any Screen) ---------------- */
 @keyframes pulse {
@@ -1088,7 +1069,6 @@ body:not(.game-playing) #mobile-controls {
 @media (max-width: 1024px), (pointer: coarse) {
   .hud-bottom { justify-content: center; }
   .hud-bottom > div:first-child { display: none; }
-  .boost-badge { display: none; } /* the round button is on screen instead */
   .speedo-cluster { align-items: center; padding: 0.55rem 1.1rem; border-radius: 18px; }
   .speedo-num { font-size: 2.3rem; }
 }
@@ -1223,4 +1203,4 @@ body:not(.game-playing) #mobile-controls {
 @media (prefers-reduced-motion: reduce) { .screen .panel, .crash-line { animation: none; } }
 /* Big touch screens: keep the speedometer clear of the steering buttons */
 body.touch-active .hud-bottom { justify-content: center; }
-body.touch-active .hud-bottom > div:first-child, body.touch-active .boost-badge { display: none; }
+body.touch-active .hud-bottom > div:first-child { display: none; }

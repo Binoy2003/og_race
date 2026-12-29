@@ -19,7 +19,7 @@ export class UIManager {
     this.scoreVal = document.getElementById('hud-score');
     this.distVal = document.getElementById('hud-dist');
     this.speedVal = document.getElementById('hud-speed');
-    this.boostBadge = document.getElementById('boost-badge');
+    this.boostBadge = document.getElementById('btn-touch-nitro');
     this.menuBestScore = document.getElementById('menu-best-score');
     this.nearMissBanner = document.getElementById('near-miss-banner');
     this.nearMissCombo = document.getElementById('near-miss-combo');
@@ -225,7 +225,7 @@ export class UIManager {
       const activate = (pointerId, e) => {
         if (e && e.cancelable) e.preventDefault();
         if (e) e.stopPropagation();
-        document.body.classList.add('touch-active');
+        if (!e || e.pointerType !== 'mouse') document.body.classList.add('touch-active');
 
         const wasEmpty = activePointers.size === 0;
         activePointers.add(pointerId);
