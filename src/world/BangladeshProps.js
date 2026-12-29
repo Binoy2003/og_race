@@ -884,7 +884,7 @@ export class BangladeshProps {
     // Authentic Bangladesh Police Checkpost & Highway Materials
     // ========================================================
     this.policePantsMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a, // Bangladesh Police dark navy blue
+      color: 0xb59a66, // khaki duty trousers
       roughness: 0.8
     });
 
@@ -894,7 +894,7 @@ export class BangladeshProps {
     });
 
     this.policeShirtMat = new THREE.MeshStandardMaterial({
-      color: 0x475569, // BD Police steel blue duty shirt
+      color: 0x1b2d58, // deep blue duty shirt
       roughness: 0.7
     });
 

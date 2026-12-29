@@ -1,15 +1,17 @@
 // ==========================================
-// BANGLADESH TRUCK RUSH - TRAFFIC VEHICLES
-// (Including Cow-Loaded Deshi Trucks!)
+// OG_RACE - TRAFFIC VEHICLE POOL
+// Wraps the Bangladeshi highway models with speed, lane and collision logic.
 // ==========================================
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { collapse, setLayer } from '../render/bake.js';
 import { REFLECT_LAYER } from '../render/Reflection.js';
+import { contactShadow } from './contactShadow.js';
 import { DeshiCNG } from './DeshiCNG.js';
 import { DeshiRickshaw } from './DeshiRickshaw.js';
 import { DeshiTruck } from './DeshiTruck.js';
+import { buildAuto, buildCar, buildCoach, buildLorry, buildMicro } from './DeshiTraffic.js';
 
 // Baked models are shared: three colour variants per type, cloned into the pool
 const baked = new Map();
@@ -27,292 +29,35 @@ export class TrafficVehicle {
     this.active = false;
     this.hasBeenOvertaken = false;
 
-    this.wheels = [];
-    this.wheelRotation = 0;
-
     // Collision Bounding Box (pre-allocated vector to prevent per-frame GC allocations)
     this.box = new THREE.Box3();
     this.collisionSize = new THREE.Vector3(1.8, 1.4, 4.5);
     this._boxCenter = new THREE.Vector3();
 
-    const single = type === 'cng' || type === 'rickshaw', detailed = single || type === 'cow_truck';
+    const single = type === 'cng' || type === 'rickshaw';
     made[type] = (made[type] ?? -1) + 1;
     const key = type + (single ? 0 : made[type] % VARIANTS);
     if (!baked.has(key)) {
       this.buildModel();
-      if (this.cowMats) this.cowMats.forEach((m) => { m.userData.organic = true; });
-      collapse(this.group, { usage: 'vehicleTraffic', cluster: detailed ? 0 : 0.045, oneSide: THREE.DoubleSide, bevel: !detailed });
+      collapse(this.group, { usage: 'vehicleTraffic', oneSide: THREE.DoubleSide });
       setLayer(this.group, REFLECT_LAYER);
+      this.group.add(contactShadow(this.collisionSize)); // after setLayer: not mirrored
       baked.set(key, { parts: [...this.group.children], size: this.collisionSize.clone() });
     } else {
       const b = baked.get(key);
       this.collisionSize.copy(b.size);
       b.parts.forEach((m) => this.group.add(m.clone()));
     }
-    this.wheels.length = 0; // round wheels are baked in; their spin is not visible
   }
 
   buildModel() {
-    switch (this.type) {
-      case 'cng':
-      case 'rickshaw':
-      case 'cow_truck': {
-        const model = this.type === 'cng' ? new DeshiCNG({ lite: true }) : this.type === 'rickshaw' ? new DeshiRickshaw({ lite: true })
-          : new DeshiTruck({ lite: true, colour: made[this.type] % VARIANTS });
-        model.exhaustFires.forEach((f) => { f.visible = false; });
-        this.collisionSize.copy(model.collisionSize);
-        this.group.add(model.group);
-        break;
-      }
-      case 'truck':
-        this.buildCommercialTruck();
-        break;
-      case 'bus':
-        this.buildDeshiBus();
-        break;
-      case 'suv':
-        this.buildSUV();
-        break;
-      case 'sedan':
-      default:
-        this.buildSedan();
-    }
-  }
-
-  getVehicleMaterials(bodyColorHex) {
-    const mats = this.createMaterials(bodyColorHex);
-    this.cowMats = [mats.cowFawn, mats.cowWhite, mats.cowBlack];
-    return mats;
-  }
-
-  createMaterials(bodyColorHex) {
-    return {
-      body: new THREE.MeshStandardMaterial({
-        color: bodyColorHex,
-        metalness: 0.5,
-        roughness: 0.35
-      }),
-      darkTrim: new THREE.MeshStandardMaterial({
-        color: 0x1e2024,
-        roughness: 0.7
-      }),
-      wood: new THREE.MeshStandardMaterial({
-        color: 0x854d0e,
-        roughness: 0.9
-      }),
-      glass: new THREE.MeshPhysicalMaterial({
-        color: 0x111622,
-        metalness: 0.9,
-        roughness: 0.1,
-        transparent: true,
-        opacity: 0.88
-      }),
-      chrome: new THREE.MeshStandardMaterial({
-        color: 0xdfdfdf,
-        metalness: 0.9,
-        roughness: 0.2
-      }),
-      headlight: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      taillight: new THREE.MeshStandardMaterial({
-        color: 0xcc0000,
-        emissive: 0xcc0000,
-        emissiveIntensity: 1.2
-      }),
-      tire: new THREE.MeshStandardMaterial({
-        color: 0x1e1e20,
-        metalness: 0.1,
-        roughness: 0.85
-      }),
-      rim: new THREE.MeshStandardMaterial({
-        color: 0xb91c1c, // Red truck rim
-        metalness: 0.5,
-        roughness: 0.4
-      }),
-      cowFawn: new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.7 }),
-      cowWhite: new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.6 }),
-      cowBlack: new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.7 }),
-      horn: new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.4 })
-    };
-  }
-
-  // ========================================================
-  // 2. COMMERCIAL CARGO TRUCK
-  // ========================================================
-  buildCommercialTruck() {
-    const mats = this.getVehicleMaterials(0xd97706);
-    this.collisionSize.set(2.35, 2.9, 6.4);
-
-    const frameGeo = new THREE.BoxGeometry(2.0, 0.4, 6.2);
-    const frame = new THREE.Mesh(frameGeo, mats.darkTrim);
-    frame.position.set(0, 0.6, 0);
-    this.group.add(frame);
-
-    const cabGeo = new THREE.BoxGeometry(2.1, 1.6, 1.8);
-    const cab = new THREE.Mesh(cabGeo, mats.body);
-    cab.position.set(0, 1.7, -1.8);
-    this.group.add(cab);
-
-    const cargoGeo = new THREE.BoxGeometry(2.3, 2.1, 3.8);
-    const cargo = new THREE.Mesh(cargoGeo, mats.wood);
-    cargo.position.set(0, 1.85, 1.2);
-    this.group.add(cargo);
-
-    this.addStandardLights(mats, 0.75, -2.75, 0.8, 3.12, 0.8);
-    this.addStandardWheels(mats, 1.05, 0.5, 1.8, 0.5);
-  }
-
-  // ========================================================
-  // 3. BANGLADESHI HIGHWAY BUS (Local / Intercity Bus)
-  // ========================================================
-  buildDeshiBus() {
-    const mats = this.getVehicleMaterials(0x16a34a); // Green highway bus
-    this.collisionSize.set(2.4, 3.2, 10.5);
-
-    const busGeo = new THREE.BoxGeometry(2.35, 2.5, 10.2);
-    const bus = new THREE.Mesh(busGeo, mats.body);
-    bus.position.set(0, 1.65, 0);
-    this.group.add(bus);
-
-    // Front Windshield
-    const windshieldGeo = new THREE.PlaneGeometry(2.15, 1.2);
-    const windshield = new THREE.Mesh(windshieldGeo, mats.glass);
-    windshield.position.set(0, 1.95, -5.12);
-    this.group.add(windshield);
-
-    // Side windows strip
-    [-1.19, 1.19].forEach((x) => {
-      const winStripGeo = new THREE.PlaneGeometry(9.0, 0.9);
-      const winStrip = new THREE.Mesh(winStripGeo, mats.glass);
-      winStrip.position.set(x, 1.9, 0.2);
-      winStrip.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2;
-      this.group.add(winStrip);
-    });
-
-    // Lights
-    [-0.85, 0.85].forEach((x) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.05), mats.headlight);
-      hl.position.set(x, 0.75, -5.12);
-      this.group.add(hl);
-
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.35, 0.05), mats.taillight);
-      tl.position.set(x, 1.3, 5.12);
-      this.group.add(tl);
-    });
-
-    // Wheels
-    const busWheelPos = [
-      { x: -1.05, z: -3.5 }, { x: 1.05, z: -3.5 },
-      { x: -1.05, z: 3.3 }, { x: 1.05, z: 3.3 }
-    ];
-
-    busWheelPos.forEach((pos) => {
-      const wheel = this.createSimpleWheel(mats, 0.48, 0.3);
-      wheel.position.set(pos.x, 0.48, pos.z);
-      this.group.add(wheel);
-      this.wheels.push(wheel);
-    });
-  }
-
-  // ========================================================
-  // 4. SUV & 5. SEDAN
-  // ========================================================
-  buildSUV() {
-    const colors = [0xd46820, 0x1f232b, 0x54626f, 0xf0f0f2];
-    const color = colors[Math.floor(Math.random() * colors.length)];
-    const mats = this.getVehicleMaterials(color);
-
-    this.collisionSize.set(1.95, 1.76, 4.75);
-
-    const baseGeo = new THREE.BoxGeometry(1.88, 0.4, 4.65);
-    const base = new THREE.Mesh(baseGeo, mats.darkTrim);
-    base.position.set(0, 0.42, 0);
-    this.group.add(base);
-
-    const bodyGeo = new THREE.BoxGeometry(1.84, 0.6, 4.6);
-    const body = new THREE.Mesh(bodyGeo, mats.body);
-    body.position.set(0, 0.78, 0);
-    this.group.add(body);
-
-    const cabinGeo = new THREE.BoxGeometry(1.58, 0.65, 2.9);
-    const cabin = new THREE.Mesh(cabinGeo, mats.body);
-    cabin.position.set(0, 1.3, 0.2);
-    this.group.add(cabin);
-
-    this.addStandardLights(mats, 0.68, -2.33, 0.75, 2.33, 0.75);
-    this.addStandardWheels(mats, 0.9, 0.38, 1.4, 0.38);
-  }
-
-  buildSedan() {
-    const colors = [0x224488, 0x111113, 0xb0b5bc, 0xdedede];
-    const color = colors[Math.floor(Math.random() * colors.length)];
-    const mats = this.getVehicleMaterials(color);
-
-    this.collisionSize.set(1.82, 1.38, 4.6);
-
-    const baseGeo = new THREE.BoxGeometry(1.76, 0.32, 4.5);
-    const base = new THREE.Mesh(baseGeo, mats.darkTrim);
-    base.position.set(0, 0.32, 0);
-    this.group.add(base);
-
-    const bodyGeo = new THREE.BoxGeometry(1.72, 0.44, 4.4);
-    const body = new THREE.Mesh(bodyGeo, mats.body);
-    body.position.set(0, 0.58, 0);
-    this.group.add(body);
-
-    const cabinGeo = new THREE.BoxGeometry(1.44, 0.46, 2.2);
-    const cabin = new THREE.Mesh(cabinGeo, mats.body);
-    cabin.position.set(0, 0.92, -0.05);
-    this.group.add(cabin);
-
-    this.addStandardLights(mats, 0.62, -2.2, 0.58, 2.21, 0.62);
-    this.addStandardWheels(mats, 0.84, 0.32, 1.35, 0.32);
-  }
-
-  addStandardLights(mats, hlX, hlZ, hlY, tlZ, tlY) {
-    [-hlX, hlX].forEach((x) => {
-      const hlGeo = new THREE.BoxGeometry(0.3, 0.1, 0.05);
-      const hl = new THREE.Mesh(hlGeo, mats.headlight);
-      hl.position.set(x, hlY, hlZ);
-      this.group.add(hl);
-    });
-
-    [-hlX, hlX].forEach((x) => {
-      const tlGeo = new THREE.BoxGeometry(0.32, 0.12, 0.05);
-      const tl = new THREE.Mesh(tlGeo, mats.taillight);
-      tl.position.set(x, tlY, tlZ);
-      this.group.add(tl);
-    });
-  }
-
-  addStandardWheels(mats, xOff, yOff, zOff, radius) {
-    const pos = [
-      { x: -xOff, y: yOff, z: -zOff },
-      { x: xOff, y: yOff, z: -zOff },
-      { x: -xOff, y: yOff, z: zOff },
-      { x: xOff, y: yOff, z: zOff }
-    ];
-
-    pos.forEach((p) => {
-      const wheel = this.createSimpleWheel(mats, radius, 0.24);
-      wheel.position.set(p.x, p.y, p.z);
-      this.group.add(wheel);
-      this.wheels.push(wheel);
-    });
-  }
-
-  createSimpleWheel(mats, radius, width) {
-    const assembly = new THREE.Group();
-    const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 18);
-    tireGeo.rotateZ(Math.PI / 2);
-    const tire = new THREE.Mesh(tireGeo, mats.tire);
-    assembly.add(tire);
-
-    const rimGeo = new THREE.CylinderGeometry(radius * 0.7, radius * 0.7, width + 0.02, 14);
-    rimGeo.rotateZ(Math.PI / 2);
-    const rim = new THREE.Mesh(rimGeo, mats.rim);
-    assembly.add(rim);
-
-    return assembly;
+    const v = made[this.type] % VARIANTS, build = { bus: buildCoach, truck: buildLorry, auto: buildAuto, sedan: buildCar, suv: buildMicro }[this.type];
+    if (build) { this.collisionSize.copy(build(this.group, v)); return; }
+    const model = this.type === 'cng' ? new DeshiCNG({ lite: true }) : this.type === 'rickshaw' ? new DeshiRickshaw({ lite: true })
+      : new DeshiTruck({ lite: true, colour: v });
+    model.exhaustFires.forEach((f) => { f.visible = false; });
+    this.collisionSize.copy(model.collisionSize);
+    this.group.add(model.group);
   }
 
   spawn(laneIndex, zPos, speedKmh) {

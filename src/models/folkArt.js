@@ -3,7 +3,7 @@
 // Canvas painters: flowers, elephants, borders, sunsets and lettering
 // ==========================================
 
-export const BN = '"Noto Sans Bengali","Hind Siliguri","Nirmala UI","Kohinoor Bangla","Bangla Sangam MN",sans-serif';
+export const BN = '"Hind Siliguri","Noto Sans Bengali","Nirmala UI","Kohinoor Bangla","Bangla Sangam MN",sans-serif';
 
 // Safari before 16 has no roundRect
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {

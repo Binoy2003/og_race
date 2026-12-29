@@ -161,7 +161,7 @@ export class Builder {
     const hair = paint(0x15100d, 'matte'), shoe = paint(0x2a1d16, 'matte');
     const sit = o.sit, h = sit ? 0.06 : 0.9;
     if (o.legs !== false) {
-      if (o.sari && !sit) { b.cyl(0.15, 0.25, 0.86, low, 0, 0.46, 0, 'y', 14); }
+      if ((o.sari || o.lungi) && !sit) { b.cyl(0.15, o.sari ? 0.25 : 0.2, 0.84, low, 0, 0.48, 0, 'y', 16); [-1, 1].forEach((s) => b.box(0.085, 0.05, 0.22, skin, s * 0.09, 0.03, -0.05)); }
       else [-1, 1].forEach((s) => {
         const hip = [s * 0.085, h, 0], knee = sit ? [s * 0.11, h + 0.02, -0.4] : [s * 0.09, 0.47, -0.02], foot = sit ? [s * 0.11, h - 0.42, -0.42] : [s * 0.1, 0.07, 0.02];
         b.limb(hip, knee, 0.075, low); b.limb(knee, foot, 0.058, low);
@@ -180,6 +180,7 @@ export class Builder {
       b.limb(S, E, 0.05, top); b.limb(E, H, 0.036, o.sleeves ? top : skin); b.ball(0.045, skin, H.x, H.y, H.z);
     });
     b.cyl(0.05, 0.055, 0.12, skin, 0, sy + 0.1, sz);
+    if (o.head === false) return g;
     b.ball(0.105, skin, 0, sy + 0.25, sz - 0.01, 0.92, 1.16, 1);
     b.ball(0.112, hair, 0, sy + 0.293, sz + 0.03, 0.96, 0.98, 0.98);
     if (!this.lite) { // eyes, brows, nose and smile
@@ -202,7 +203,7 @@ export class Builder {
 
   /** Wheel centred on its axle (X). style: truck | cng | cycle */
   wheel(r, w, style, hub = 0x1089c0) {
-    const seg = this.lite ? 11 : 32, rubber = paint(0x17181a, 'rubber'), chrome = paint(0xd5d9dc, 'chrome');
+    const seg = this.lite ? 16 : 32, rubber = paint(0x17181a, 'rubber'), chrome = paint(0xd5d9dc, 'chrome');
     const ring = (pts, mat) => { const m = this.mesh(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg), mat); m.rotation.z = Math.PI / 2; m.geometry.type = 'Wheel'; return m; };
     if (style === 'cycle') {
       const t = new THREE.TorusGeometry(r - w / 2, w / 2, this.lite ? 3 : 8, seg); t.type = 'Wheel';

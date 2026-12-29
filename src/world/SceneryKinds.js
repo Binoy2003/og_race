@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { collapse, registerNightMaterial } from '../render/bake.js';
 import { createFoliageMaterial } from '../render/GroundMaterials.js';
 import { world } from '../render/worldShader.js';
+import { peopleKinds } from './People.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -264,15 +265,16 @@ function bush(r, tint, flat = 0.7) {
 
 // ---------- Town ----------
 const SIGNS = [
-  ['মায়ের দোয়া স্টোর', '#b91c1c', '#fff7d6'], ['ভাই ভাই হোটেল', '#facc15', '#7f1d1d'], ['বিসমিল্লাহ ফার্মেসী', '#047857', '#ffffff'],
+  ['মায়ের দোয়া স্টোর', '#b91c1c', '#fff7d6'], ['ভাই ভাই হোটেল', '#facc15', '#7f1d1d'], ['ঢাকা ফার্মেসি', '#047857', '#ffffff', 'এখানে সকল প্রকার ঔষধ পাওয়া যায়'],
   ['রহিম টেলিকম', '#1d4ed8', '#fef08a'], ['ঢাকা বিরিয়ানি হাউজ', '#c2410c', '#fff3c4'], ['নিউ ফ্যাশন কর্নার', '#a21caf', '#ffffff'],
   ['পদ্মা মিষ্টান্ন ভান্ডার', '#fef3c7', '#b45309'], ['চা ঘর', '#14532d', '#fde68a'], ['জনতা হার্ডওয়্যার', '#0f766e', '#ffffff'],
-  ['সোনালী জুয়েলার্স', '#111827', '#fbbf24'], ['কম্পিউটার কম্পোজ', '#0369a1', '#ffffff'], ['গ্রামীণ মুদি দোকান', '#15803d', '#fefce8']
+  ['সোনালী জুয়েলার্স', '#111827', '#fbbf24', 'প্রোপাইটর: গোবিন্দ'], ['কম্পিউটার কম্পোজ', '#0369a1', '#ffffff'], ['গ্রামীণ মুদি দোকান', '#15803d', '#fefce8']
 ];
 
-function signAtlas() {
-  return canvasTexture(1024, 768, (g) => {
-    SIGNS.forEach(([text, bg, fg], i) => {
+function signAtlas(k) {
+  return canvasTexture(1024 * k, 768 * k, (g) => {
+    g.scale(k, k);
+    SIGNS.forEach(([text, bg, fg, sub], i) => {
       const x = (i % 3) * 341, y = Math.floor(i / 3) * 192, w = 341, h = 192;
       const gr = g.createLinearGradient(x, y, x, y + h);
       gr.addColorStop(0, bg); gr.addColorStop(1, bg);
@@ -283,8 +285,8 @@ function signAtlas() {
       let fs = 60; g.font = `bold ${fs}px "Hind Siliguri","Nirmala UI","Noto Sans Bengali",sans-serif`;
       while (g.measureText(text).width > w - 40 && fs > 18) { fs -= 3; g.font = `bold ${fs}px "Hind Siliguri","Nirmala UI","Noto Sans Bengali",sans-serif`; }
       g.fillText(text, x + w / 2, y + h * 0.42);
-      g.font = 'bold 21px sans-serif';
-      g.fillText('প্রোঃ মোঃ আলম  •  ০১৭১২-৩৪৫', x + w / 2, y + h * 0.85, w - 40);
+      g.font = `bold ${sub ? 34 : 24}px "Hind Siliguri","Nirmala UI","Noto Sans Bengali",sans-serif`;
+      g.fillText(sub || `প্রোঃ ${['মোঃ আলম', 'রফিক মিয়া', 'আব্দুল করিম', 'সুমন সাহা'][i % 4]}`, x + w / 2, y + h * 0.855, w - 40);
       for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(40,30,20,${rand(0.02, 0.1)})`; g.fillRect(x + rand(0, w), y + rand(0, h), rand(2, 30), rand(1, 8)); }
     });
   });
@@ -429,32 +431,6 @@ function tinHouse(v) {
   return g;
 }
 
-function person(kind, colors) {
-  const g = new THREE.Group();
-  const skin = std([0x8a5a3a, 0x75482d, 0x9c6a45][kind % 3], 0.7), top = std(colors[0]), low = std(colors[1]), hair = std(0x15110f, 0.6);
-  const cap = (r, l, mat, x, y, z, rx = 0, rz = 0) => {
-    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 2, 7), mat);
-    m.position.set(x, y, z); m.rotation.set(rx, 0, rz); g.add(m); return m;
-  };
-  const sari = kind === 3 || kind === 4, lungi = kind === 1, stride = [0.28, 0.1, 0, 0.1, 0.05][kind];
-  if (sari || lungi) {
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.17, sari ? 0.27 : 0.23, 0.86, 10), low);
-    skirt.position.y = 0.5; g.add(skirt);
-  } else {
-    cap(0.075, 0.66, low, -0.09, 0.44, 0, stride); cap(0.075, 0.66, low, 0.09, 0.44, 0, -stride);
-  }
-  const torso = cap(0.165, 0.34, top, 0, 1.13, 0); torso.scale.set(1.15, 1, 0.78);
-  cap(0.05, 0.46, top, -0.235, 1.12, 0, -stride * 1.4, -0.1); cap(0.05, 0.46, top, 0.235, 1.12, 0, stride * 1.4, 0.1);
-  [-1, 1].forEach((s) => { const h = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), skin); h.position.set(s * 0.26, 0.83, s * stride * 0.4); g.add(h); });
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.12, 7), skin); neck.position.y = 1.46; g.add(neck);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), skin); head.scale.set(0.92, 1.15, 1); head.position.y = 1.62; g.add(head);
-  const hr = new THREE.Mesh(new THREE.SphereGeometry(0.124, 10, 7, 0, 6.3, 0, 1.6), sari ? low : hair); hr.position.set(0, 1.645, -0.012); hr.rotation.x = -0.3; hr.scale.set(0.95, 1.12, 1.04); g.add(hr);
-  if (sari) { const a = box(g, 0.12, 0.95, 0.05, low, -0.1, 1.05, -0.17); a.rotation.z = 0.25; }
-  shoes(g);
-  return g;
-}
-function shoes(g) { [-0.09, 0.09].forEach((x) => box(g, 0.09, 0.06, 0.24, std(0x2a211b), x, 0.03, 0.04)); }
-
 function lampPost() { // arm reaches towards -X
   const g = new THREE.Group(), steel = std(0x7f878a, 0.45, 0.8);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 8, 8), steel); pole.position.y = 4; g.add(pole);
@@ -486,7 +462,8 @@ export function buildKinds({ props, tier, vehicleProtos }) {
   const atlas = foliageAtlas(tier.texSize >= 1024 ? 2048 : 1024);
   const leaves = createFoliageMaterial(atlas, { sway: 0.0022 });
   const grassMat = createFoliageMaterial(atlas, { grass: true });
-  const signTex = signAtlas();
+  const signTex = signAtlas(tier.texSize >= 512 ? 2 : 1);
+  signTex.anisotropy = tier.anisotropy;
   const signMat = registerNightMaterial(new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, roughness: 0.55 }), 0.05, 1.5);
   signMat.userData.shared = true;
   const shopGlow = registerNightMaterial(new THREE.MeshStandardMaterial({ color: 0x8a6a48, emissive: 0xffa852, roughness: 0.9 }), 0.12, 2.1);
@@ -549,11 +526,7 @@ export function buildKinds({ props, tier, vehicleProtos }) {
     towerA: { parts: parts(tower(facadeMat, 12.4, 10, 5, signMat, 4)), max: 5, reflect: true, shadow: true },
     towerB: { parts: parts(tower(facadeMat, 15.5, 12, 8, signMat, 9)), max: 5, reflect: true, shadow: true },
     towerC: { parts: parts(tower(facadeMat, 9.3, 9, 11, signMat, 5)), max: 5, reflect: true, shadow: true },
-    manA: { parts: parts(person(0, [0x2f6f9f, 0x2b2f3a])), max: 12, reflect: true, shadow: true },
-    manB: { parts: parts(person(1, [0xe4dfd2, 0x3f6f4a])), max: 12, reflect: true, shadow: true },
-    manC: { parts: parts(person(2, [0xb5472f, 0x4a4238])), max: 12, reflect: true, shadow: true },
-    womanA: { parts: parts(person(3, [0x7a1f3d, 0xc2334d])), max: 9, reflect: true, shadow: true },
-    womanB: { parts: parts(person(4, [0x1f5c4d, 0xd89b2b])), max: 9, reflect: true, shadow: true },
+    ...peopleKinds(tier),
     verge: { parts: parts(verge()), max: 1, reflect: true, noScatter: true },
     limeBand: { parts: parts(limeBand()), max: 5, reflect: true, noScatter: true },
     lamp: { parts: parts(lampPost(), [{ geometry: headGeo, material: lampGlow }, { geometry: coneGeo, material: coneMat, noShadow: true }]), max: 2, reflect: true, noScatter: true },
@@ -595,6 +568,7 @@ export class InstanceField {
         m.name = name;
         m.castShadow = !!k.shadow && tier.propShadows && !p.noShadow && !p.material.isMeshBasicMaterial;
         m.receiveShadow = !p.material.isMeshBasicMaterial;
+        if (p.depth) m.customDepthMaterial = p.depth;
         if (k.reflect && (tier.name === 'high' || /shop|lamp|tower/.test(name))) m.layers.enable(reflectLayer);
         scene.add(m);
         this.meshes.push(m);

@@ -381,9 +381,13 @@ export class UIManager {
 
   updateSoundButtons() {
     const isMuted = this.soundManager.isMuted;
+    const waves = isMuted ? 'm15.5 9.5 5 5m0-5-5 5' : 'M15.2 9a4.2 4.2 0 0 1 0 6M17.8 6.400a8 8 0 0 1 0 11.2';
     this.soundToggles.forEach((btn) => {
-      btn.innerHTML = isMuted ? '🔇' : '🔊';
-      btn.title = isMuted ? 'Unmute Sound' : 'Mute Sound';
+      btn.querySelector('.ico path:last-child').setAttribute('d', waves);
+      const label = btn.querySelector('span');
+      if (label) label.textContent = isMuted ? 'Sound off' : 'Sound on';
+      btn.title = isMuted ? 'Unmute sound' : 'Mute sound';
+      btn.setAttribute('aria-pressed', String(!isMuted));
     });
   }
 

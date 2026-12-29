@@ -191,7 +191,7 @@ export function createUdyan(root) {
     const ry = i * 1.4; q.person(x, 0.03, z, { ry, top: [0xf4efe2, 0x8c2f39, 0x2f5d8a, 0xe0b040, 0xf4efe2][i], low: 0xeae4d4, kurta: true, sleeves: true });
     q.person(x + 0.62, 0.03, z + 0.25, { ry: ry + 0.5, top: [0xc62828, 0xf2c230, 0xf4efe2, 0x7a1f5c, 0x1f6b4f][i], low: [0xf4efe2, 0xc62828, 0xc62828, 0xe89b2b, 0xd63a6a][i], sari: true, female: true, scale: 0.94 });
   });
-  [[-3, 13.6, 0x2f6f9f], [2.4, 14.6, 0xe0503a], [9, 16, 0x3c7d4d], [-11, 14.8, 0xd89b2b]].forEach(([x, z, top], i) => q.person(x, 0.03, z, { ry: P * (i % 2) + i * 0.3, top, scale: i % 3 ? 1 : 0.72 }));
+  [[-3, 13.6, 0x2f6f9f], [2.4, 14.6, 0xe0503a], [9, 16, 0x3c7d4d], [-11, 14.8, 0xd89b2b]].forEach(([x, z, top], i) => q.person(x, 0.03, z, { ry: P * (i % 2) + i * 0.3, top, low: [0x2c5f8f, 0x7c2434, 0x2f7048, 0x394a63][i], lungi: true, scale: i % 3 ? 1 : 0.76 }));
 }
 
 // ---------------------------------------------------------------- police
@@ -213,14 +213,24 @@ function postAtlas() {
   }));
 }
 
-/** Bangladeshi police officer facing -Z: blue shirt, navy trousers, hi-vis vest, peaked cap */
-function officer(b, x, z, ry, hands, o = {}) {
-  const g = b.person(x, 0.03, z, { ry, top: 0x5f86ad, low: 0x1b2540, sleeves: true, hands, scale: 1.04, ...o }), q = b.in(g);
-  const vest = paint(0xc6e82a, 'cloth'), navy = paint(0x141c33, 'cloth'), silver = paint(0xe6eaec);
-  q.limb([0, 1.02, 0], [0, 1.27, 0], 0.166, vest).scale.set(1.16, 1, 0.84); q.art('back', 0.27, 0.13, 0, 1.2, 0.146);
-  [1.0, 1.1].forEach((y) => q.cyl(0.171, 0.171, 0.028, silver, 0, y, 0, 'y', 16).scale.set(1.16, 1, 0.86));
-  q.cyl(0.165, 0.165, 0.06, paint(0x111318, 'matte'), 0, 0.92, 0, 'y', 14).scale.set(1.15, 1, 0.85); q.box(0.06, 0.16, 0.09, paint(0x111318, 'matte'), 0.2, 0.86, 0);
-  q.cyl(0.15, 0.116, 0.07, navy, 0, 1.74, 0.0, 'y', 18); q.cyl(0.117, 0.117, 0.05, paint(0x0c1020, 'gloss'), 0, 1.69, 0, 'y', 18); q.box(0.17, 0.014, 0.09, paint(0x0c1020, 'gloss'), 0, 1.675, -0.13, 0.3); q.ball(0.024, paint(0xf0b83a), 0, 1.735, -0.135);
+/** Bangladesh highway police: deep blue shirt, khaki trousers, black belt and boots, peaked cap. Faces -Z */
+const P_BLUE = 0x1b2d58, P_KHAKI = 0xb59a66;
+function officer(host, x, z, ry, hands, o = {}) {
+  const b = new Builder(host.g, { plain: true, atlas: host.atlas });
+  const g = b.person(x, 0.03, z, { ry, top: P_BLUE, low: P_KHAKI, sleeves: true, hands, scale: 1.04, ...o }), q = b.in(g);
+  const sit = o.sit, y0 = sit ? -0.84 : 0, shirt = paint(P_BLUE, 'cloth'), navy = paint(0x15234a, 'cloth'), silver = paint(0xe6eaec), blackM = paint(0x111318, 'matte'), gold = paint(0xf0b83a), khaki = paint(P_KHAKI, 'cloth');
+  if (o.vest) {
+    const vest = paint(0xc6e82a, 'cloth'); q.limb([0, 1.02 + y0, 0], [0, 1.27 + y0, 0], 0.166, vest).scale.set(1.16, 1, 0.84); q.art('back', 0.27, 0.13, 0, 1.2 + y0, 0.146);
+    [1.0, 1.1].forEach((y) => q.cyl(0.171, 0.171, 0.028, silver, 0, y + y0, 0, 'y', 16).scale.set(1.16, 1, 0.86));
+  } else { // pockets, badge, name tape, lanyard; POLICE panel on the back
+    [-1, 1].forEach((s) => { q.box(0.085, 0.09, 0.02, navy, s * 0.085, 1.2 + y0, -0.118); q.box(0.09, 0.022, 0.024, shirt, s * 0.085, 1.245 + y0, -0.12); });
+    q.box(0.07, 0.018, 0.02, gold, 0.085, 1.275 + y0, -0.116); q.ball(0.02, silver, -0.085, 1.28 + y0, -0.12, 1, 1.2, 0.5); q.art('back', 0.25, 0.1, 0, 1.24 + y0, 0.128);
+    q.tube([[0.16, 1.36 + y0, -0.03], [0.13, 1.2 + y0, -0.13], [0.09, 1.2 + y0, -0.135]], 0.007, gold);
+  }
+  if (!sit) { q.cyl(0.13, 0.15, 0.12, khaki, 0, 0.86, 0, 'y', 14).scale.set(1.15, 1, 0.85); [-1, 1].forEach((s) => q.cyl(0.062, 0.066, 0.2, blackM, s * 0.1, 0.14, 0.01, 'y', 10)); } // seat of the trousers, boots
+  [-1, 1].forEach((s) => { q.ball(0.066, shirt, s * 0.188, 1.365 + y0, 0); q.box(0.085, 0.018, 0.1, navy, s * 0.165, 1.418 + y0, 0, 0, 0, -s * 0.25); q.ball(0.013, gold, s * 0.18, 1.428 + y0, 0); });
+  q.cyl(0.158, 0.158, 0.055, blackM, 0, 0.935 + y0, 0, 'y', 14).scale.set(1.15, 1, 0.85); q.box(0.06, 0.045, 0.02, gold, 0, 0.935 + y0, -0.138); q.box(0.06, 0.16, 0.09, blackM, 0.2, 0.86 + y0, 0);
+  q.cyl(0.158, 0.118, 0.062, navy, 0, 1.752 + y0, 0.0, 'y', 20); q.cyl(0.119, 0.119, 0.05, paint(0x0c1020, 'gloss'), 0, 1.7 + y0, 0, 'y', 20); q.box(0.17, 0.014, 0.09, paint(0x0c1020, 'gloss'), 0, 1.682 + y0, -0.13, 0.3); q.ball(0.026, silver, 0, 1.742 + y0, -0.14, 1, 1.2, 0.5);
   return g;
 }
 
@@ -273,9 +283,9 @@ export function createTurnPost(root, props, out) {
 
   // The team: one waving traffic round, one with a stop paddle, others on watch
   const down = [0.27 * out, 0.86, -0.04], up = [-0.2 * out, 1.33, 0]; // the waving arm is separate
-  officer(b, X(0.95), -14.5, back, out > 0 ? [up, down] : [down, up]);
+  officer(b, X(0.95), -14.5, back, out > 0 ? [up, down] : [down, up], { vest: true });
   const wave = new THREE.Group(); wave.position.set(X(0.95) + out * 0.24, 1.42, -14.5); root.add(wave);
-  const w = b.in(wave); w.limb([0, 0, 0], [out * 0.05, 0.3, 0.1], 0.05, paint(0x5f86ad, 'cloth')); w.limb([out * 0.05, 0.3, 0.1], [0, 0.58, 0.16], 0.036, paint(0xf4f4f0, 'cloth')); w.ball(0.055, paint(0xf4f4f0, 'cloth'), 0, 0.62, 0.17); w.rod([0, 0.6, 0.17], [-out * 0.1, 0.98, 0.2], 0.022, glow(0xff5a1c));
+  const w = b.in(wave); w.limb([0, 0, 0], [out * 0.05, 0.3, 0.1], 0.05, paint(P_BLUE, 'cloth')); w.limb([out * 0.05, 0.3, 0.1], [0, 0.58, 0.16], 0.036, paint(0xf4f4f0, 'cloth')); w.ball(0.055, paint(0xf4f4f0, 'cloth'), 0, 0.62, 0.17); w.rod([0, 0.6, 0.17], [-out * 0.1, 0.98, 0.2], 0.022, glow(0xff5a1c));
   props.animatedAnimals.push({ type: 'wave', mesh: wave, seed: out });
   officer(b, X(1.1), -26, back, [[-0.24, 0.86, 0], [0.24, 1.4, -0.34]]); b.rod([X(1.1) - 0.25, 1.35, -25.63], [X(1.1) - 0.25, 1.62, -25.6], 0.018, white); b.cyl(0.21, 0.21, 0.03, red, X(1.1) - 0.25, 1.82, -25.6, 'z', 20); b.art('stop', 0.36, 0.36, X(1.1) - 0.25, 1.82, -25.58);
   const rifle = (g) => { const r = new THREE.Group(); r.position.set(0, 1.12, -0.25); r.rotation.z = 0.5; g.add(r); const q = b.in(r); q.box(0.34, 0.07, 0.05, black, 0, 0, 0); q.box(0.24, 0.09, 0.04, paint(0x6b4020, 'matte'), -0.28, -0.03, 0); q.rod([0.16, 0.01, 0], [0.56, 0.01, 0], 0.012, black); q.box(0.05, 0.16, 0.035, black, 0.05, -0.1, 0); };

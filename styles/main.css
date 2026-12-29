@@ -367,63 +367,6 @@ canvas {
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* Developer Credit (Small & Discreet at bottom) */
-.developer-credit-small,
-.developer-credit {
-  margin-top: 0.7rem;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  opacity: 0.80;
-  text-align: center;
-}
-
-.developer-link {
-  color: inherit;
-  text-decoration: none !important;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  padding: 0.1rem 0.35rem;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  -webkit-tap-highlight-color: transparent;
-  pointer-events: auto;
-}
-
-.developer-link strong {
-  color: var(--accent-amber);
-  font-weight: 800;
-  font-size: 0.60rem;
-  text-decoration: none !important;
-  transition: all 0.2s ease;
-  text-shadow: 0 0 6px rgba(245, 158, 11, 0.35);
-}
-
-.developer-link .ext-icon {
-  display: none !important;
-}
-
-.developer-link:hover,
-.developer-link:active {
-  background: rgba(245, 158, 11, 0.14);
-  transform: translateY(-1px);
-}
-
-.developer-link:hover strong,
-.developer-link:active strong {
-  color: #fde047;
-  text-shadow: 0 0 14px rgba(245, 158, 11, 0.9);
-  text-decoration: none !important;
-}
-
 /* ---------------- How-to-Play Modal (Popup only on click) ---------------- */
 .modal-overlay {
   position: fixed;
@@ -932,140 +875,6 @@ body:not(.game-playing) #mobile-controls {
 }
 
 /* ---------------- Game Over Screen (Compact, Sleek & Fits Any Screen) ---------------- */
-#gameover-screen .panel {
-  max-width: 360px;
-  width: 88%;
-  padding: 1.35rem 1.4rem;
-  border-radius: 22px;
-}
-
-.gameover-title {
-  font-size: 2.1rem;
-  font-weight: 900;
-  font-style: italic;
-  letter-spacing: 0.08em;
-  color: #ef4444;
-  text-shadow: 0 0 25px rgba(239, 68, 68, 0.65);
-  margin-bottom: 0.2rem;
-  line-height: 1;
-}
-
-.crash-voice-bubble {
-  background: rgba(239, 68, 68, 0.18);
-  border: 1px solid rgba(239, 68, 68, 0.5);
-  color: #fde047;
-  font-size: 0.95rem;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  padding: 0.28rem 0.9rem;
-  border-radius: 999px;
-  display: inline-block;
-  margin: 0.15rem 0 0.45rem 0;
-  box-shadow: 0 0 16px rgba(239, 68, 68, 0.35);
-  animation: popBounce 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-@keyframes popBounce {
-  0% { transform: scale(0.6); opacity: 0; }
-  100% { transform: scale(1); opacity: 1; }
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.45rem;
-  margin: 0.75rem 0;
-  width: 100%;
-}
-
-.stat-item {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  padding: 0.5rem 0.5rem;
-}
-
-.stat-item.highlight {
-  grid-column: span 2;
-  background: rgba(239, 68, 68, 0.14);
-  border-color: rgba(239, 68, 68, 0.35);
-  padding: 0.65rem 0.5rem;
-}
-
-.stat-label {
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-}
-
-.stat-val {
-  font-size: 1.35rem;
-  font-weight: 900;
-  color: #ffffff;
-  margin-top: 0.1rem;
-  line-height: 1.1;
-}
-
-.stat-item.highlight .stat-val {
-  font-size: 1.65rem;
-}
-
-.new-record-tag {
-  display: inline-block;
-  font-size: 0.68rem;
-  font-weight: 900;
-  color: var(--accent-amber);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  margin-top: 0.15rem;
-  animation: pulse 1s infinite alternate;
-}
-
-#gameover-screen .menu-actions {
-  gap: 0.48rem;
-}
-
-#gameover-screen .btn {
-  padding: 0.78rem 1.4rem;
-  font-size: 0.92rem;
-  border-radius: 12px;
-}
-
-#gameover-screen .developer-credit-small {
-  margin-top: 0.5rem;
-  font-size: 0.54rem;
-}
-
-/* ---------------- Pause Screen (Compact) ---------------- */
-#pause-screen .panel {
-  max-width: 350px;
-  width: 88%;
-  padding: 1.4rem 1.5rem;
-  border-radius: 22px;
-}
-
-#pause-screen h2 {
-  font-size: 1.6rem !important;
-  margin-bottom: 1.0rem !important;
-}
-
-#pause-screen .menu-actions {
-  gap: 0.48rem;
-}
-
-#pause-screen .btn {
-  padding: 0.78rem 1.4rem;
-  font-size: 0.92rem;
-  border-radius: 12px;
-}
-
-#pause-screen .developer-credit-small {
-  margin-top: 0.5rem;
-  font-size: 0.54rem;
-}
-
 @keyframes pulse {
   from { opacity: 0.6; transform: scale(0.96); }
   to { opacity: 1; transform: scale(1.04); }
@@ -1226,41 +1035,7 @@ body:not(.game-playing) #mobile-controls {
     border-width: 1.8px;
   }
 
-  /* Game Over stats on small screen (Compact & never overflows) */
-  #gameover-screen .panel {
-    max-width: 320px;
-    padding: 1.1rem 1.0rem;
-    border-radius: 18px;
-  }
-  .stats-grid {
-    gap: 0.38rem;
-    margin: 0.6rem 0;
-  }
-  .stat-item {
-    padding: 0.45rem 0.4rem;
-    border-radius: 10px;
-  }
-  .stat-label {
-    font-size: 0.58rem;
-  }
-  .stat-val {
-    font-size: 1.25rem;
-  }
-  .stat-item.highlight .stat-val {
-    font-size: 1.45rem;
-  }
-  .gameover-title {
-    font-size: 1.85rem;
-  }
-  .crash-voice-bubble {
-    font-size: 0.88rem;
-    padding: 0.22rem 0.75rem;
-    margin: 0.1rem 0 0.35rem 0;
-  }
-  #gameover-screen .btn {
-    padding: 0.7rem 1.0rem;
-    font-size: 0.85rem;
-  }
+
 }
 
 /* Mobile Landscape (Phones rotated horizontally, height <= 480px) */
@@ -1329,38 +1104,6 @@ body:not(.game-playing) #mobile-controls {
   .developer-credit-small {
     font-size: 0.50rem;
     margin-top: 0.25rem;
-  }
-
-  /* Game Over in Landscape */
-  #gameover-screen .panel {
-    max-width: 330px;
-    padding: 0.65rem 1.0rem;
-  }
-  #gameover-screen .gameover-title {
-    font-size: 1.5rem;
-    margin-bottom: 0.1rem;
-  }
-  #gameover-screen .crash-voice-bubble {
-    font-size: 0.78rem;
-    padding: 0.15rem 0.6rem;
-    margin: 0.1rem 0 0.25rem 0;
-  }
-  #gameover-screen .stats-grid {
-    gap: 0.25rem;
-    margin: 0.35rem 0;
-  }
-  #gameover-screen .stat-item {
-    padding: 0.25rem 0.35rem;
-    border-radius: 8px;
-  }
-  #gameover-screen .stat-label {
-    font-size: 0.52rem;
-  }
-  #gameover-screen .stat-val {
-    font-size: 1.05rem;
-  }
-  #gameover-screen .stat-item.highlight .stat-val {
-    font-size: 1.2rem;
   }
 
   /* HUD in Landscape */
@@ -1433,3 +1176,124 @@ body:not(.game-playing) #mobile-controls {
   .speedo-num { font-size: 1.6rem; }
   .nitro-header { display: none; }
 }
+
+/* ================================================================
+   Panels: menu, pause, crash. Ink surfaces, vermilion for the one main
+   action, sign-painter yellow for emphasis. No blur over the live 3D
+   view, so opening a panel never costs frames.
+   ================================================================ */
+:root {
+  --ink: #12161c; --ink-2: #1c222b; --line: rgba(246, 241, 228, 0.12);
+  --cream: #f6f1e4; --mute: #a3acb6; --red: #d3261a; --sign: #ffc93c;
+  --bangla: "Hind Siliguri", "Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", sans-serif;
+}
+.ico { width: 1.25em; height: 1.25em; flex: none; display: block; }
+.hud-icon-btn { display: grid; place-items: center; color: var(--cream); font-size: 1rem; }
+
+#menu-screen, #pause-screen, #gameover-screen { justify-content: safe center; }
+#menu-screen { align-items: flex-start; padding-left: max(5vw, env(safe-area-inset-left)); }
+#pause-screen, #gameover-screen { background: rgba(8, 11, 15, 0.45); }
+.screen .panel {
+  width: min(384px, 100%); max-width: none; margin: 0; padding: 22px;
+  background: rgba(18, 22, 28, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  color: var(--cream); text-align: left; animation: panelIn 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes panelIn { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+
+.menu-title-wrap { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; margin: 0 0 18px; }
+.game-logo { grid-row: 1 / span 2; width: 104px; height: auto; margin: 0; }
+.game-title { align-self: end; font-size: 1.95rem; letter-spacing: 0.01em; line-height: 1; background: none; -webkit-text-fill-color: currentColor; color: var(--cream); filter: none; }
+.subtitle { align-self: start; margin: 5px 0 0; font-size: 0.8rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--mute); }
+
+.vehicle-select-container { display: block; margin: 0 0 14px; }
+.select-label { margin: 0 0 8px; font-size: 0.8rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--mute); }
+.vehicle-selector { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.veh-btn, .veh-btn:hover { padding: 10px 2px 9px; border: 1.5px solid transparent; border-radius: 12px; background: var(--ink-2); color: var(--mute); box-shadow: none; transform: none; transition: background 0.16s, border-color 0.16s, color 0.16s; }
+.veh-btn:hover { background: #252d38; color: var(--cream); }
+.veh-btn.active { border-color: var(--sign); background: #2a2a22; color: var(--cream); box-shadow: none; transform: none; }
+.veh-icon { width: 52px; height: 38px; margin: 0 auto; }
+.veh-btn .veh-svg, .veh-btn:hover .veh-svg, .veh-btn.active .veh-svg { filter: none; transform: none; }
+.veh-name { margin-top: 5px; font-size: 0.76rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: inherit; }
+
+.high-score-badge { display: flex; align-items: center; justify-content: flex-start; gap: 7px; margin: 0 0 14px; padding: 0; border: 0; background: none; box-shadow: none; font-size: 0.88rem; font-weight: 700; color: var(--mute); }
+.high-score-badge strong { margin-left: 4px; color: var(--cream); font-variant-numeric: tabular-nums; }
+.high-score-badge svg { fill: var(--sign); }
+
+.menu-actions { display: grid; gap: 8px; }
+.menu-minor { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.screen .btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 12px; border: 0; border-radius: 12px; font: 700 0.92rem/1 var(--font-display); letter-spacing: 0; text-transform: none; box-shadow: none; transition: background 0.16s, transform 0.1s; }
+.screen .btn-primary { min-height: 54px; background: var(--red); color: #fff; font-size: 1.08rem; }
+.screen .btn-primary:hover { background: #e4382b; transform: none; box-shadow: none; }
+.screen .btn-secondary { background: var(--ink-2); color: var(--cream); }
+.screen .btn-secondary:hover { background: #28313d; transform: none; box-shadow: none; }
+.screen .btn:active { transform: scale(0.98); }
+.screen button:focus-visible, .screen a:focus-visible, .modal-close-btn:focus-visible { outline: 2.5px solid var(--sign); outline-offset: 2px; }
+
+.credit { margin-top: 14px; text-align: center; font-size: 0.66rem; font-weight: 400; color: #8b949e; }
+.credit a { color: inherit; font-weight: 700; text-decoration: none; padding: 6px 2px; }
+.credit a:hover { color: var(--sign); }
+
+.eyebrow { font-size: 0.86rem; font-weight: 700; color: var(--mute); }
+.panel-title { margin: 2px 0 16px; font-size: 1.9rem; font-weight: 900; line-height: 1.1; }
+
+/* Crash line, lettered like the tin plate on the back of a rickshaw */
+.tin-plate {
+  position: relative; margin: 8px 0 16px; padding: 20px 14px 18px; text-align: center; border-radius: 10px;
+  background:
+    radial-gradient(circle at 50% 0, var(--sign) 5px, transparent 5.6px) 0 3px / 16px 10px repeat-x,
+    radial-gradient(circle at 50% 100%, var(--sign) 5px, transparent 5.6px) 0 calc(100% - 3px) / 16px 10px repeat-x,
+    linear-gradient(#0f6a4b, #0b523b);
+  border: 3px solid var(--red); box-shadow: inset 0 0 0 2px var(--cream);
+}
+.crash-line { display: block; font: 700 clamp(1.7rem, 8.2vw, 2.15rem)/1.25 var(--bangla); color: var(--sign); -webkit-text-stroke: 5px #7a1210; paint-order: stroke fill; animation: lineIn 0.42s 0.1s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
+@keyframes lineIn { from { opacity: 0; transform: scale(0.82) rotate(-3deg); } }
+
+.stat-label { font-size: 0.78rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--mute); }
+.final-score { display: grid; grid-template-columns: 1fr auto; align-items: end; }
+.score-big { grid-row: 2; font-size: 2.7rem; font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.new-record { grid-row: 2; grid-column: 2; margin-bottom: 7px; padding: 5px 10px; border-radius: 7px; background: var(--sign); color: #2a1c00; font-size: 0.78rem; font-weight: 700; }
+.new-record.hidden { display: none; }
+.stat-row { display: grid; grid-template-columns: repeat(3, 1fr); margin: 14px 0 18px; padding: 12px 0; border-block: 1px solid var(--line); }
+.stat-row > div + div { padding-left: 12px; border-left: 1px solid var(--line); }
+.stat-num { font-size: 1.12rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.modal-card { background: var(--ink); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--line); border-radius: 18px; }
+.modal-title { color: var(--cream); letter-spacing: 0; }
+
+/* Upright phones: the card becomes a sheet at the bottom, the vehicle stays in view above it */
+@media (max-width: 700px) and (orientation: portrait) {
+  #menu-screen { justify-content: flex-end; align-items: center; padding: 0; }
+  #menu-screen .panel { width: 100%; max-height: 72dvh; padding: 18px 18px max(12px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 22px 22px 0 0; }
+  .menu-title-wrap { margin-bottom: 14px; }
+  .game-logo { width: 88px; }
+  .veh-icon { width: 46px; height: 34px; }
+}
+/* Phones on their side */
+@media (max-height: 500px) and (orientation: landscape) {
+  #menu-screen { padding-left: max(14px, env(safe-area-inset-left)); }
+  .screen .panel { width: min(352px, 100%); max-height: none; padding: 12px 14px; border-radius: 16px; }
+  .menu-title-wrap { margin-bottom: 9px; column-gap: 10px; }
+  .game-logo { display: block; width: 66px; }
+  .game-title { font-size: 1.45rem; }
+  .subtitle { margin-top: 2px; font-size: 0.74rem; }
+  .vehicle-select-container, .high-score-badge { margin-bottom: 8px; }
+  .select-label { display: none; }
+  .veh-btn, .veh-btn:hover { padding: 6px 2px; }
+  .veh-icon { width: 40px; height: 29px; }
+  .veh-name { margin-top: 2px; font-size: 0.72rem; }
+  .menu-actions, .menu-minor { gap: 6px; }
+  .screen .btn { min-height: 38px; }
+  .screen .btn-primary { min-height: 42px; font-size: 1rem; }
+  .credit { margin-top: 6px; }
+  #gameover-screen .panel { width: min(620px, 100%); display: grid; grid-template-columns: 1.1fr 1fr; column-gap: 18px; align-items: center; }
+  #gameover-screen .eyebrow { grid-column: 1; }
+  #gameover-screen .tin-plate { grid-column: 1; grid-row: 2 / span 2; margin: 4px 0; }
+  #gameover-screen .final-score { grid-column: 2; grid-row: 1 / span 2; }
+  #gameover-screen .stat-row { grid-column: 2; grid-row: 3; margin: 8px 0; padding: 8px 0; }
+  #gameover-screen .menu-actions { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; align-items: center; margin-top: 6px; }
+  #gameover-screen .credit { grid-column: 1 / -1; }
+  .score-big { font-size: 2.1rem; }
+  .panel-title { margin-bottom: 10px; font-size: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) { .screen .panel, .crash-line { animation: none; } }

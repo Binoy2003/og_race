@@ -116,6 +116,7 @@ class BangladeshTruckGame {
     // Timing & State
     this.clock = new THREE.Clock();
     this.menuTime = 0;
+    this.framing = 0;
     this.wasBoosting = false;
     this.wasBraking = false;
 
@@ -292,6 +293,10 @@ class BangladeshTruckGame {
   renderFrame(time, delta) {
     const player = this.playerVehicle, z = player.group.position.z;
     const playing = this.gameState.state !== STATES.MENU;
+    this.framing += ((playing ? 0 : 1) - this.framing) * Math.min(1, delta * 6);
+    const W = window.innerWidth, H = window.innerHeight, sheet = W < 701 && H > W;
+    if (this.framing > 0.004) this.camera.setViewOffset(W, H, sheet ? 0 : -W * 0.17 * this.framing, sheet ? H * 0.25 * this.framing : 0, W, H);
+    else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     const turn = this.roadManager.bend(z, this.camera.position.x, this.camera.position.z, playing);
     this.turn += (turn - this.turn) * Math.min(1, delta * 5); // eased: vehicle and camera lean into it
     this.environment.heading = this.roadManager.heading;
@@ -305,8 +310,12 @@ class BangladeshTruckGame {
 
     this.renderer.info.reset();
     this.reflection.render(this.scene, this.camera);
+    this.postFX.jitter(this.camera);
     this.renderer.setRenderTarget(this.postFX.scene);
     this.renderer.render(this.scene, this.camera);
+    const heading = this.roadManager.heading || 0;
+    this.postFX.resolve(this.camera, player.group.position, (this._heading ?? heading) - heading);
+    this._heading = heading;
     this.postFX.render(this.camera, this.environment.sunDir, time);
   }
 
@@ -447,7 +456,9 @@ class BangladeshTruckGame {
 }
 
 // Bootstrap game when DOM is loaded
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
+  // Bangla sign lettering is painted into textures, so the font has to be there first
+  if (document.fonts?.load) await Promise.race([Promise.all(['700 40px "Hind Siliguri"', '900 40px Montserrat'].map((f) => document.fonts.load(f, 'বাংলা OG'))).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   const game = new BangladeshTruckGame();
   if (import.meta.env.DEV) window.__game = game;
 });

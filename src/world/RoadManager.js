@@ -239,11 +239,15 @@ export class RoadManager {
       }
     };
     const people = (count, x0, x1) => {
-      const names = ['manA', 'manB', 'manC', 'womanA', 'womanB'];
+      const names = ['manA', 'womanA', 'manB', 'womanB', 'manC', 'womanC', 'manA', 'manB'];
+      const who = () => names[Math.floor(rng() * names.length)], size = () => r(0.96, 1.08), shade = () => r(0.86, 1.14);
       for (let i = 0; i < count; i++) {
-        const side = rng() < 0.5 ? -1 : 1, x = side * r(x0, x1), z = r(-28, 28), rot = r(0, 6.28);
-        put(names[Math.floor(rng() * 5)], x, z, rot, r(0.98, 1.1), r(0.75, 1.25), 0.2);
-        if (rng() < 0.45) put(names[Math.floor(rng() * 5)], x + 0.7 * side, z + r(-0.4, 0.4), rot + 2.6, r(0.98, 1.1), r(0.75, 1.25), 0.2);
+        const side = rng() < 0.5 ? -1 : 1, x = side * r(x0, x1), z = r(-24, 24);
+        if (rng() < 0.5) put(who(), x, z, rng() < 0.5 ? 0 : Math.PI, size(), shade(), 0.2); // strolls along the road
+        else { // stands and chats, or watches the traffic
+          const rot = facing(side) + r(-0.7, 0.7);
+          if (rng() < 0.6) { const d = r(0.36, 0.46); put(who(), x, z - d, r(-0.3, -0.12), size(), shade(), 0.2); put(who(), x + r(-0.12, 0.12), z + d, Math.PI + r(0.12, 0.3), size(), shade(), 0.2); } else put(who(), x, z, rot, size(), shade(), 0.2);
+        }
       }
     };
     const parked = (count) => {

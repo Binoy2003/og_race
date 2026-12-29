@@ -8,11 +8,11 @@ import { TrafficVehicle } from '../models/TrafficVehicles.js';
 import { CONFIG } from '../config.js';
 import { REFLECT_LAYER } from '../render/Reflection.js';
 
-const MIX = ['cow_truck', 'bus', 'cng', 'sedan', 'truck', 'rickshaw', 'suv', 'cng', 'bus', 'rickshaw'];
+const MIX = ['bus', 'truck', 'cng', 'sedan', 'cow_truck', 'auto', 'suv', 'bus', 'truck', 'rickshaw', 'auto', 'sedan', 'bus', 'truck', 'suv', 'cng', 'auto', 'rickshaw', 'sedan', 'cow_truck', 'suv', 'bus', 'truck', 'cng', 'auto', 'rickshaw'];
 // Slow vehicles keep left, as on a real Bangladeshi highway. [type, weight]
 const LANE_TYPES = [
-  [['rickshaw', 4], ['cng', 4], ['cow_truck', 2], ['truck', 2]],
-  [['cng', 2], ['truck', 3], ['cow_truck', 3], ['bus', 3], ['suv', 1]],
+  [['rickshaw', 4], ['auto', 4], ['cng', 3], ['cow_truck', 1], ['truck', 2]],
+  [['cng', 1], ['auto', 1], ['truck', 4], ['cow_truck', 2], ['bus', 4], ['suv', 1]],
   [['bus', 3], ['sedan', 4], ['suv', 4], ['truck', 1]]
 ];
 const LANE_SPEED = [[30, 38], [40, 48], [48, 58]];
@@ -53,7 +53,7 @@ export class TrafficManager {
       const v = this.pick(lane);
       if (!v) return;
       let speed = rand(...LANE_SPEED[lane]) + difficulty * 16;
-      if (v.type === 'rickshaw') speed = Math.min(speed, 30) + difficulty * 6;
+      if (v.type === 'rickshaw' || v.type === 'auto') speed = Math.min(speed, 30) + difficulty * 6;
       v.spawn(lane, zz, speed);
       this.activeVehicles.push(v);
     });

@@ -1,6 +1,6 @@
 // ==========================================
 // OG_RACE - HDR POST PIPELINE
-// scene (HDR + depth) -> emissive bloom -> volumetric sun shafts
+// scene (HDR + depth) -> temporal anti-aliasing -> emissive bloom -> volumetric sun shafts
 //   -> aerial haze + ground mist + tone mapping + colour grading
 // ==========================================
 
@@ -54,6 +54,41 @@ void main(){
     tot += w; w *= 0.965; p += delta;
   }
   gl_FragColor = vec4(vec3(sum / tot), 1.0);
+}`;
+
+// Jittered frames are reprojected and averaged, so thin lines, leaves and lane marks stop crawling
+const TAA = /* glsl */`
+varying vec2 vUv; uniform sampler2D tCur, tHist, tDepth; uniform vec2 uTexel, uJit; uniform float uBlend;
+uniform mat4 uInv, uPrev; uniform vec3 uCar, uCarMove;
+float mx(vec3 v){ return max(v.r, max(v.g, v.b)); }
+vec3 cur(vec2 o){ vec3 t = max(texture2D(tCur, vUv + o * uTexel).rgb, 0.0); return t / (1.0 + mx(t)); }
+vec3 hist(vec2 uv){ // sharp Catmull-Rom in five fetches
+  vec2 p = uv / uTexel, c = floor(p - 0.5) + 0.5, f = p - c, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = -0.5 * f3 + f2 - 0.5 * f, w1 = 1.5 * f3 - 2.5 * f2 + 1.0, w3 = 0.5 * f3 - 0.5 * f2, w2 = 1.0 - w0 - w1 - w3, w12 = w1 + w2;
+  vec2 t0 = (c - 1.0) * uTexel, t3 = (c + 2.0) * uTexel, tm = (c + w2 / w12) * uTexel;
+  float a = w12.x * w0.y, b = w0.x * w12.y, d = w12.x * w12.y, e = w3.x * w12.y, g = w12.x * w3.y;
+  vec3 s = texture2D(tHist, vec2(tm.x, t0.y)).rgb * a + texture2D(tHist, vec2(t0.x, tm.y)).rgb * b + texture2D(tHist, tm).rgb * d + texture2D(tHist, vec2(t3.x, tm.y)).rgb * e + texture2D(tHist, vec2(tm.x, t3.y)).rgb * g;
+  return max(s / (a + b + d + e + g), 0.0);
+}
+void main(){
+  vec3 c = cur(vec2(0.0)), n = cur(vec2(0.0, 1.0)), s = cur(vec2(0.0, -1.0)), e = cur(vec2(1.0, 0.0)), w = cur(vec2(-1.0, 0.0));
+  vec3 a = cur(vec2(1.0, 1.0)), b = cur(vec2(-1.0, 1.0)), g = cur(vec2(1.0, -1.0)), h = cur(vec2(-1.0, -1.0));
+  vec3 m = (c + n + s + e + w + a + b + g + h) / 9.0, q = (c*c + n*n + s*s + e*e + w*w + a*a + b*b + g*g + h*h) / 9.0;
+  vec3 dev = sqrt(max(q - m * m, 0.0)) * 1.25;
+  float d = texture2D(tDepth, vUv).r;
+  vec2 o = uTexel * 1.5; // nearest surface nearby, so silhouettes keep their own motion
+  d = min(d, min(min(texture2D(tDepth, vUv + o).r, texture2D(tDepth, vUv - o).r), min(texture2D(tDepth, vUv + vec2(o.x, -o.y)).r, texture2D(tDepth, vUv + vec2(-o.x, o.y)).r)));
+  vec4 wp = uInv * vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); wp.xyz /= wp.w;
+  vec3 k = abs(wp.xyz - uCar); // the player's vehicle travels with the camera
+  if (k.x < 1.45 && k.z < 3.6 && wp.y > 0.07 && wp.y < 3.6) wp.xyz -= uCarMove;
+  vec4 pc = uPrev * vec4(wp.xyz, 1.0); vec2 pu = pc.xy / pc.w * 0.5 + 0.5;
+  float off = step(0.0, pu.x) * step(pu.x, 1.0) * step(0.0, pu.y) * step(pu.y, 1.0) * step(0.0, pc.w);
+  vec3 old = hist(pu); old /= 1.0 + mx(old);
+  vec3 lo = min(m - dev, c), hi = max(m + dev, c), kept = clamp(old, lo, hi);
+  float speed = length((pu - vUv) / uTexel);
+  float mix1 = mix(uBlend, uBlend * 2.2, clamp(speed / 24.0, 0.0, 1.0));
+  vec3 r = mix(c, kept, off * (1.0 - mix1));
+  gl_FragColor = vec4(min(r / max(1.0 - mx(r), 0.015), vec3(60.0)), 1.0);
 }`;
 
 const FINAL = /* glsl */`
@@ -144,8 +179,12 @@ export class PostFX {
       uCamRight: u(new THREE.Vector3()), uCamUp: u(new THREE.Vector3()), uCamFwd: u(new THREE.Vector3()),
       uCamY: u(4), uNF: u(new THREE.Vector2(0.1, 900)), uHaze: u(0.3), uMistColor: u(new THREE.Color()), uMist: u(0.2),
       uExposure: u(1), uTint: u(new THREE.Color(1, 1, 1)), uShadowTint: u(new THREE.Color(1, 1, 1)),
-      uSat: u(1.1), uContrast: u(0.3), uBoost: u(0), uTime: u(0), uSrc: u(new THREE.Vector2()), uSharp: u(0.17)
+      uSat: u(1.1), uContrast: u(0.3), uBoost: u(0), uTime: u(0), uSrc: u(new THREE.Vector2()), uSharp: u(0.19)
     });
+    this.taa = mat(TAA, { tCur: u(null), tHist: u(null), tDepth: u(null), uTexel: u(new THREE.Vector2()), uJit: u(new THREE.Vector2()), uBlend: u(0.09),
+      uInv: u(new THREE.Matrix4()), uPrev: u(new THREE.Matrix4()), uCar: u(new THREE.Vector3()), uCarMove: u(new THREE.Vector3()) });
+    this._vp = new THREE.Matrix4(); this._m = new THREE.Matrix4(); this._base = new THREE.Matrix4(); this._baseInv = new THREE.Matrix4();
+    this._cam = new THREE.Vector3(); this._car = new THREE.Vector3(); this.fresh = true;
     this.raysOn = true;
     this._p = new THREE.Vector3();
   }
@@ -155,6 +194,8 @@ export class PostFX {
     const opt = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.scene = new THREE.WebGLRenderTarget(w, h, { ...opt, depthBuffer: true, samples: this.tier.samples, depthTexture });
+    this.hist = [0, 1].map(() => new THREE.WebGLRenderTarget(w, h, opt));
+    this.fresh = true;
     this.mips = [];
     let mw = w, mh = h;
     for (let i = 0; i < this.tier.bloomLevels; i++) {
@@ -171,7 +212,7 @@ export class PostFX {
   dispose() {
     if (!this.scene) return;
     this.scene.depthTexture.dispose();
-    [this.scene, this.rayRT, ...this.mips].forEach((t) => t.dispose());
+    [this.scene, this.rayRT, ...this.hist, ...this.mips].forEach((t) => t.dispose());
   }
 
   pass(material, target, clear = true) {
@@ -182,14 +223,45 @@ export class PostFX {
     this.renderer.autoClear = true;
   }
 
-  // Run after the scene was drawn into this.scene
+  // Sub-pixel camera offset for this frame; call resolve() after the scene is drawn
+  jitter(camera) {
+    const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r - 0.5; };
+    camera.updateMatrixWorld();
+    this._base.copy(camera.projectionMatrix); this._baseInv.copy(camera.projectionMatrixInverse);
+    const i = (this.frame % 8) + 1, p = camera.projectionMatrix.elements;
+    p[8] += (halton(i, 2) * 2) / this.w; p[9] += (halton(i, 3) * 2) / this.h;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  }
+
+  // car = player position, dHeading = how far the road turned since the last frame
+  resolve(camera, car, dHeading) {
+    const t = this.taa.uniforms;
+    camera.projectionMatrix.copy(this._base); camera.projectionMatrixInverse.copy(this._baseInv);
+    this._vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (this._cam.distanceToSquared(camera.position) > 25) this.fresh = true;
+    t.uInv.value.copy(this._vp).invert();
+    if (this.fresh) t.uPrev.value.copy(this._vp);
+    else if (dHeading) { // corners turn the world about the player
+      this._m.makeTranslation(0, 0, car.z).multiply(new THREE.Matrix4().makeRotationY(dHeading)).multiply(new THREE.Matrix4().makeTranslation(0, 0, -car.z));
+      t.uPrev.value.multiply(this._m);
+    }
+    t.uCar.value.set(car.x, 0, car.z); t.uCarMove.value.copy(car).sub(this._car);
+    t.uBlend.value = this.fresh ? 1 : 0.09;
+    t.tCur.value = this.scene.texture; t.tDepth.value = this.scene.depthTexture; t.tHist.value = this.hist[1].texture;
+    t.uTexel.value.set(1 / this.w, 1 / this.h);
+    this.pass(this.taa, this.hist[0]);
+    this.hist.reverse(); // hist[1] now holds this frame
+    t.uPrev.value.copy(this._vp); this._cam.copy(camera.position); this._car.copy(car); this.fresh = false;
+  }
+
+  // Run after resolve()
   render(camera, sunDir, time) {
     this.frame++;
     const f = this.final.uniforms;
 
     // Bloom: progressive downsample, then additive tent upsample
     const d = this.down.uniforms;
-    let src = this.scene;
+    let src = this.hist[1];
     this.mips.forEach((m, i) => {
       d.tSrc.value = src.texture;
       d.uTexel.value.set(1 / src.width, 1 / src.height);
@@ -229,7 +301,7 @@ export class PostFX {
     f.uCamY.value = camera.position.y;
     f.uNF.value.set(camera.near, camera.far);
     f.uSunDir.value.copy(sunDir);
-    f.tScene.value = this.scene.texture;
+    f.tScene.value = this.hist[1].texture;
     f.tDepth.value = this.scene.depthTexture;
     f.tBloom.value = this.mips[0].texture;
     f.tRays.value = this.rayRT.texture;

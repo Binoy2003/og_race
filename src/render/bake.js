@@ -35,7 +35,7 @@ export function surfaceMaterial(side = THREE.FrontSide, usage = '') {
   const t = ctx.tex.surface;
   const paint = usage === 'vehicle' && ctx.clearcoat;
   const Mat = paint ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
-  const mat = new Mat({ vertexColors: true, side, map: t.map, normalMap: t.nrm, normalScale: new THREE.Vector2(0.6, 0.6) });
+  const mat = new Mat({ vertexColors: true, side, map: t.map, normalMap: t.nrm, normalScale: new THREE.Vector2(1, 1).multiplyScalar(/vehicle/.test(usage) ? 0.12 : 0.6) });
   if (paint) { mat.clearcoat = 1; mat.clearcoatRoughness = 0.12; }
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = 'attribute vec3 aSurf; varying vec3 vSurf;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSurf = aSurf;');
